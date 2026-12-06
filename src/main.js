@@ -8,6 +8,7 @@ import { Progress, Race, placeOf, separate } from './race.js';
 import { readInput } from './input.js';
 import { Sound } from './audio.js';
 import { Ui, loadLaps } from './ui.js';
+import { TouchControls } from './touch.js';
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x87b8e8);
@@ -94,6 +95,7 @@ function resetRace() {
 const sound = new Sound();
 const hud = new Hud();
 hud.setVisible(false);
+const touch = new TouchControls();
 
 function startRace(laps) {
   totalLaps = laps;
@@ -102,6 +104,7 @@ function startRace(laps) {
   ui.hideMenu();
   ui.hideResult();
   hud.setVisible(true);
+  touch.setVisible(true);
   state = 'countdown';
   countdown = 3;
   shownCount = 0;
@@ -111,6 +114,7 @@ function toMenu() {
   ui.hideResult();
   ui.setCountdown(null);
   hud.setVisible(false);
+  touch.setVisible(false);
   resetRace();
   state = 'menu';
   ui.showMenu(loadBest());
@@ -118,6 +122,7 @@ function toMenu() {
 
 function finishRace(now) {
   state = 'finished';
+  touch.setVisible(false);
   const raceBest = raceLaps.length ? Math.min(...raceLaps) : null;
   ui.showResult({
     place: race.finalPlace(0),
@@ -137,6 +142,7 @@ function toggleSound() {
 const ui = new Ui({
   laps: totalLaps,
   muted: sound.muted,
+  touch: touch.enabled,
   onStart: startRace,
   onRetry: () => startRace(totalLaps),
   onMenu: toMenu,

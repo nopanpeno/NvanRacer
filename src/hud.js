@@ -12,7 +12,7 @@ function box(css) {
 
 export class Hud {
   constructor() {
-    this.speed = box('left:16px;bottom:16px;font-size:28px;');
+    this.speed = box('right:16px;top:16px;font-size:28px;');
     this.laps = box('left:16px;top:16px;line-height:1.5;');
     this.flashUntil = 0;
   }
