@@ -3,6 +3,8 @@ import { Car } from './car.js';
 import { Track } from './track.js';
 import { LapTimer } from './lap.js';
 import { Hud } from './hud.js';
+import { Bot } from './bot.js';
+import { Progress, placeOf, separate } from './race.js';
 import { readInput } from './input.js';
 
 const scene = new THREE.Scene();
@@ -36,12 +38,39 @@ scene.add(grid);
 const track = new Track();
 scene.add(track.group);
 
+// grid start: 4 slot, 2 baris. Pemain di baris belakang, kiri.
+const GRID = [
+  { back: 6, lat: -3 },
+  { back: 6, lat: 3 },
+  { back: 14, lat: -3 },
+  { back: 14, lat: 3 },
+];
+
+function placeOnGrid(car, slot) {
+  const pose = track.gridPose(slot.back, slot.lat);
+  car.mesh.position.copy(pose.position);
+  car.heading = pose.heading;
+  car.mesh.rotation.y = pose.heading;
+}
+
 const car = new Car();
-const start = track.startPose();
-car.mesh.position.copy(start.position);
-car.heading = start.heading;
-car.mesh.rotation.y = start.heading;
+placeOnGrid(car, GRID[2]);
 scene.add(car.mesh);
+
+const bots = [
+  new Bot(track, { color: 0x2a9d8f, maxSpeed: 37, lane: -2 }),
+  new Bot(track, { color: 0xf4a261, maxSpeed: 33, lane: 2 }),
+  new Bot(track, { color: 0x8e6bd6, maxSpeed: 29, lane: 0 }),
+];
+[GRID[0], GRID[1], GRID[3]].forEach((slot, i) => {
+  placeOnGrid(bots[i].car, slot);
+  scene.add(bots[i].car.mesh);
+});
+
+const racers = [car, ...bots.map((b) => b.car)];
+const progress = racers.map(
+  (r) => new Progress(track.count, track.nearest(r.mesh.position.x, r.mesh.position.z))
+);
 
 // kamera ikut dari belakang, halus
 const camOffset = new THREE.Vector3(0, 4, 9);
@@ -72,9 +101,21 @@ renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.05); // batasi biar tidak loncat saat tab lambat
   car.update(dt, readInput());
   track.constrain(car, dt);
+  // bot mulai jalan saat pemain mulai jalan (hitung mundur ada di step 7)
+  if (timer.started) for (const bot of bots) bot.update(dt);
+  separate(racers);
   updateCamera(dt);
   const idx = track.nearest(car.mesh.position.x, car.mesh.position.z);
   timer.update(dt, idx, Math.abs(car.speed) > 0.5);
-  hud.update(Math.round(Math.abs(car.speed) * 3.6), timer, performance.now());
+  racers.forEach((r, i) =>
+    progress[i].update(track.nearest(r.mesh.position.x, r.mesh.position.z))
+  );
+  hud.update(
+    Math.round(Math.abs(car.speed) * 3.6),
+    timer,
+    performance.now(),
+    placeOf(progress, 0),
+    racers.length
+  );
   renderer.render(scene, camera);
 });

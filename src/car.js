@@ -9,7 +9,8 @@ const DRAG = 8;            // pelan sendiri kalau lepas gas
 const TURN_RATE = 2.2;     // radian per detik
 
 export class Car {
-  constructor() {
+  constructor({ color = 0xe63946, maxSpeed = MAX_SPEED } = {}) {
+    this.maxSpeed = maxSpeed;
     this.speed = 0;
     this.heading = 0; // 0 = menghadap -Z
 
@@ -17,7 +18,7 @@ export class Car {
 
     const body = new THREE.Mesh(
       new THREE.BoxGeometry(1.6, 0.5, 3.2),
-      new THREE.MeshStandardMaterial({ color: 0xe63946 })
+      new THREE.MeshStandardMaterial({ color })
     );
     body.position.y = 0.45;
 
@@ -56,7 +57,7 @@ export class Car {
       this.speed -= Math.sign(this.speed) * d;
     }
 
-    this.speed = THREE.MathUtils.clamp(this.speed, -MAX_REVERSE, MAX_SPEED);
+    this.speed = THREE.MathUtils.clamp(this.speed, -MAX_REVERSE, this.maxSpeed);
 
     // belok: makin pelan, makin kecil belokan. Mundur belok terbalik.
     const speedFactor = Math.min(Math.abs(this.speed) / 8, 1);
