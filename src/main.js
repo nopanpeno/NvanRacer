@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { Car } from './car.js';
+import { Track } from './track.js';
 import { readInput } from './input.js';
 
 const scene = new THREE.Scene();
@@ -30,24 +31,21 @@ const grid = new THREE.GridHelper(1000, 200, 0x2a4f2a, 0x2a4f2a);
 grid.position.y = 0.01;
 scene.add(grid);
 
-// tiang acak sebagai penanda
-const pillarGeo = new THREE.BoxGeometry(1, 4, 1);
-const pillarMat = new THREE.MeshStandardMaterial({ color: 0xf1c40f });
-for (let i = 0; i < 60; i++) {
-  const p = new THREE.Mesh(pillarGeo, pillarMat);
-  p.position.set((Math.random() - 0.5) * 300, 2, (Math.random() - 0.5) * 300);
-  if (p.position.length() < 10) continue; // jangan tepat di titik start
-  scene.add(p);
-}
+const track = new Track();
+scene.add(track.group);
 
 const car = new Car();
+const start = track.startPose();
+car.mesh.position.copy(start.position);
+car.heading = start.heading;
+car.mesh.rotation.y = start.heading;
 scene.add(car.mesh);
 
 // kamera ikut dari belakang, halus
 const camOffset = new THREE.Vector3(0, 4, 9);
 const camTarget = new THREE.Vector3();
 const camPos = new THREE.Vector3();
-camera.position.copy(car.mesh.position).add(camOffset);
+camera.position.copy(camOffset).applyAxisAngle(new THREE.Vector3(0, 1, 0), car.heading).add(car.mesh.position);
 
 function updateCamera(dt) {
   camPos.copy(camOffset).applyAxisAngle(new THREE.Vector3(0, 1, 0), car.heading).add(car.mesh.position);
@@ -74,6 +72,7 @@ const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.05); // batasi biar tidak loncat saat tab lambat
   car.update(dt, readInput());
+  track.constrain(car, dt);
   updateCamera(dt);
   hud.textContent = `${Math.round(Math.abs(car.speed) * 3.6)} km/j`;
   renderer.render(scene, camera);
