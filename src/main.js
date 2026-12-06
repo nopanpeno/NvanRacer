@@ -1,11 +1,13 @@
 import * as THREE from 'three';
 import { Car } from './car.js';
 import { Track } from './track.js';
-import { LapTimer } from './lap.js';
+import { LapTimer, loadBest } from './lap.js';
 import { Hud } from './hud.js';
 import { Bot } from './bot.js';
-import { Progress, placeOf, separate } from './race.js';
+import { Progress, Race, placeOf, separate } from './race.js';
 import { readInput } from './input.js';
+import { Sound } from './audio.js';
+import { Ui, loadLaps } from './ui.js';
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x87b8e8);
@@ -68,18 +70,94 @@ const bots = [
 });
 
 const racers = [car, ...bots.map((b) => b.car)];
-const progress = racers.map(
-  (r) => new Progress(track.count, track.nearest(r.mesh.position.x, r.mesh.position.z))
-);
 
-// kamera ikut dari belakang, halus
+// ---- status permainan: menu -> countdown -> racing -> finished ----
+let state = 'menu';
+let countdown = 0;
+let shownCount = 0;
+let goUntil = 0;
+let totalLaps = loadLaps();
+let timer, progress, race, raceLaps, bestAtStart;
+
+function resetRace() {
+  [car, ...bots.map((b) => b.car)].forEach((c, i) => {
+    placeOnGrid(c, [GRID[2], GRID[0], GRID[1], GRID[3]][i]);
+    c.speed = 0;
+  });
+  timer = new LapTimer(track.count);
+  progress = racers.map((r) => new Progress(track.count, track.nearest(r.mesh.position.x, r.mesh.position.z)));
+  race = new Race(track.count, racers.length, totalLaps);
+  raceLaps = [];
+  bestAtStart = loadBest();
+}
+
+const sound = new Sound();
+const hud = new Hud();
+hud.setVisible(false);
+
+function startRace(laps) {
+  totalLaps = laps;
+  sound.unlock();
+  resetRace();
+  ui.hideMenu();
+  ui.hideResult();
+  hud.setVisible(true);
+  state = 'countdown';
+  countdown = 3;
+  shownCount = 0;
+}
+
+function toMenu() {
+  ui.hideResult();
+  ui.setCountdown(null);
+  hud.setVisible(false);
+  resetRace();
+  state = 'menu';
+  ui.showMenu(loadBest());
+}
+
+function finishRace(now) {
+  state = 'finished';
+  const raceBest = raceLaps.length ? Math.min(...raceLaps) : null;
+  ui.showResult({
+    place: race.finalPlace(0),
+    total: racers.length,
+    raceTime: race.finishTime[0],
+    bestRaceLap: raceBest,
+    best: loadBest(),
+    newRecord: raceBest != null && (bestAtStart == null || raceBest < bestAtStart),
+  });
+  sound.fanfare();
+}
+
+function toggleSound() {
+  ui.setMuted(sound.toggleMute());
+}
+
+const ui = new Ui({
+  laps: totalLaps,
+  muted: sound.muted,
+  onStart: startRace,
+  onRetry: () => startRace(totalLaps),
+  onMenu: toMenu,
+  onToggleSound: toggleSound,
+});
+window.addEventListener('keydown', (e) => {
+  if (e.code === 'KeyM' && !e.repeat) toggleSound();
+});
+
+resetRace();
+ui.showMenu(loadBest());
+
+// ---- kamera ----
 const camOffset = new THREE.Vector3(0, 4, 9);
 const camTarget = new THREE.Vector3();
 const camPos = new THREE.Vector3();
-camera.position.copy(camOffset).applyAxisAngle(new THREE.Vector3(0, 1, 0), car.heading).add(car.mesh.position);
+const UP = new THREE.Vector3(0, 1, 0);
+const menuCenter = track.gridPose(10, 0).position;
 
 function updateCamera(dt) {
-  camPos.copy(camOffset).applyAxisAngle(new THREE.Vector3(0, 1, 0), car.heading).add(car.mesh.position);
+  camPos.copy(camOffset).applyAxisAngle(UP, car.heading).add(car.mesh.position);
   const k = 1 - Math.exp(-5 * dt); // gerak halus, tidak tergantung FPS
   camera.position.lerp(camPos, k);
   camTarget.copy(car.mesh.position);
@@ -87,8 +165,12 @@ function updateCamera(dt) {
   camera.lookAt(camTarget);
 }
 
-const hud = new Hud();
-const timer = new LapTimer(track.count);
+// di menu: kamera muter pelan di sekitar grid start
+function menuCamera(seconds) {
+  const a = seconds * 0.25;
+  camera.position.set(menuCenter.x + Math.cos(a) * 22, 7, menuCenter.z + Math.sin(a) * 22);
+  camera.lookAt(menuCenter.x, 1, menuCenter.z);
+}
 
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
@@ -99,23 +181,63 @@ window.addEventListener('resize', () => {
 const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.05); // batasi biar tidak loncat saat tab lambat
-  car.update(dt, readInput());
+  const now = performance.now();
+
+  if (state === 'menu') {
+    menuCamera(now / 1000);
+    sound.setEngine(0, false);
+    renderer.render(scene, camera);
+    return;
+  }
+
+  if (state === 'countdown') {
+    countdown -= dt;
+    const n = Math.ceil(countdown);
+    if (n > 0 && n !== shownCount) {
+      shownCount = n;
+      ui.setCountdown(String(n));
+      sound.beep(440);
+    }
+    if (countdown <= 0) {
+      state = 'racing';
+      ui.setCountdown('GO!');
+      sound.beep(880, 0.4);
+      goUntil = now + 800;
+    }
+  }
+  if (goUntil && now > goUntil) {
+    ui.setCountdown(null);
+    goUntil = 0;
+  }
+
+  // pemain hanya bisa gas saat balapan. Setelah finis: rem sendiri.
+  const input = state === 'racing' ? readInput() : { throttle: 0, steer: 0, brake: state === 'finished' };
+  car.update(dt, input);
   track.constrain(car, dt);
-  // bot mulai jalan saat pemain mulai jalan (hitung mundur ada di step 7)
-  if (timer.started) for (const bot of bots) bot.update(dt);
+  if (state === 'racing' || state === 'finished') for (const bot of bots) bot.update(dt);
   separate(racers);
+
+  if (state === 'racing') {
+    const idx = track.nearest(car.mesh.position.x, car.mesh.position.z);
+    if (timer.update(dt, idx, Math.abs(car.speed) > 0.5) === 'lap') {
+      raceLaps.push(timer.lastLap);
+      sound.beep(660, 0.12);
+    }
+    racers.forEach((r, i) => progress[i].update(track.nearest(r.mesh.position.x, r.mesh.position.z)));
+    race.update(dt, progress);
+    if (race.hasFinished(0)) finishRace(now);
+  }
+
+  sound.setEngine(Math.min(Math.abs(car.speed) / car.maxSpeed, 1), state === 'racing' || state === 'countdown');
   updateCamera(dt);
-  const idx = track.nearest(car.mesh.position.x, car.mesh.position.z);
-  timer.update(dt, idx, Math.abs(car.speed) > 0.5);
-  racers.forEach((r, i) =>
-    progress[i].update(track.nearest(r.mesh.position.x, r.mesh.position.z))
-  );
   hud.update(
     Math.round(Math.abs(car.speed) * 3.6),
     timer,
-    performance.now(),
+    now,
     placeOf(progress, 0),
-    racers.length
+    racers.length,
+    race.lapOf(progress[0]),
+    totalLaps
   );
   renderer.render(scene, camera);
 });

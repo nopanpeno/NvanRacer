@@ -45,3 +45,40 @@ export function separate(cars, minDist = 2.6) {
     }
   }
 }
+
+// Aturan balapan: berapa lap, siapa finis duluan, waktu total.
+export class Race {
+  constructor(pointCount, racerCount, totalLaps) {
+    this.n = pointCount;
+    this.totalLaps = totalLaps;
+    this.clock = 0;          // detik sejak GO
+    this.finished = [];      // nomor pembalap, urut finis
+    this.finishTime = new Array(racerCount).fill(null);
+  }
+
+  update(dt, progresses) {
+    this.clock += dt;
+    const goal = this.totalLaps * this.n;
+    progresses.forEach((p, i) => {
+      if (this.finishTime[i] == null && p.value >= goal) {
+        this.finishTime[i] = this.clock;
+        this.finished.push(i);
+      }
+    });
+  }
+
+  hasFinished(i) {
+    return this.finishTime[i] != null;
+  }
+
+  // posisi akhir 1..N, 0 kalau belum finis
+  finalPlace(i) {
+    return this.finished.indexOf(i) + 1;
+  }
+
+  // nomor lap yang sedang dijalani, 1..totalLaps
+  lapOf(progress) {
+    const lap = Math.floor(Math.max(0, progress.value) / this.n) + 1;
+    return Math.min(lap, this.totalLaps);
+  }
+}

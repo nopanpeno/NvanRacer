@@ -3,6 +3,7 @@ const keys = new Set();
 
 window.addEventListener('keydown', (e) => {
   keys.add(e.code);
+  if (e.target instanceof HTMLButtonElement) return; // biarkan tombol menu bekerja
   if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
 });
 window.addEventListener('keyup', (e) => keys.delete(e.code));
