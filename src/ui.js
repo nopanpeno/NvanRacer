@@ -1,0 +1,152 @@
+import { formatTime } from './lap.js';
+
+const LAPS_KEY = 'nvanracer.laps';
+export const LAP_CHOICES = [1, 3, 5];
+
+export function loadLaps() {
+  try {
+    const v = parseInt(localStorage.getItem(LAPS_KEY), 10);
+    return LAP_CHOICES.includes(v) ? v : 3;
+  } catch {
+    return 3;
+  }
+}
+
+function saveLaps(v) {
+  try {
+    localStorage.setItem(LAPS_KEY, String(v));
+  } catch {
+    // abaikan
+  }
+}
+
+const CSS = `
+.nr-overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;
+  background:rgba(8,12,16,.55);font-family:system-ui,sans-serif;color:#fff;padding:16px;box-sizing:border-box}
+.nr-overlay[hidden]{display:none}
+.nr-panel{width:min(92vw,420px);background:rgba(16,20,24,.92);border:1px solid #2c3640;
+  border-radius:14px;padding:24px;box-sizing:border-box;display:flex;flex-direction:column;gap:14px}
+.nr-panel h1{margin:0;font-size:32px;letter-spacing:.5px}
+.nr-panel h2{margin:0;font-size:26px}
+.nr-panel p{margin:0;color:#c9d2da;line-height:1.4}
+.nr-row{display:flex;justify-content:space-between;gap:12px}
+.nr-row span:last-child{font-variant-numeric:tabular-nums;font-weight:700}
+.nr-label{font-size:14px;color:#c9d2da}
+.nr-group{display:flex;gap:8px;margin-top:6px}
+.nr-btn{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid #3a4652;background:#1d252c;
+  color:#fff;font:600 16px system-ui,sans-serif;cursor:pointer}
+.nr-btn:hover{background:#26313a}
+.nr-btn:focus-visible{outline:3px solid #7CFC8A;outline-offset:2px}
+.nr-btn[aria-pressed="true"]{background:#e63946;border-color:#e63946}
+.nr-btn.nr-primary{background:#e63946;border-color:#e63946;font-size:18px}
+.nr-btn.nr-primary:hover{background:#f04c58}
+.nr-group .nr-btn{flex:1}
+.nr-panel p.nr-good{color:#7CFC8A;font-weight:700}
+.nr-count{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;
+  font:800 clamp(64px,18vw,160px) system-ui,sans-serif;color:#fff;text-shadow:0 4px 16px #000a}
+.nr-count[hidden]{display:none}
+`;
+
+function el(tag, props = {}, children = []) {
+  const node = document.createElement(tag);
+  Object.assign(node, props);
+  for (const c of children) node.append(c);
+  return node;
+}
+
+export class Ui {
+  constructor({ laps, muted, onStart, onRetry, onMenu, onToggleSound }) {
+    document.head.append(el('style', { textContent: CSS }));
+    this.laps = laps;
+
+    // ---- menu ----
+    this.bestText = el('span', { textContent: '--:--.---' });
+    this.lapButtons = LAP_CHOICES.map((n) => {
+      const b = el('button', { className: 'nr-btn', type: 'button', textContent: String(n) });
+      b.setAttribute('aria-pressed', String(n === laps));
+      b.addEventListener('click', () => {
+        this.laps = n;
+        saveLaps(n);
+        this.lapButtons.forEach((x, i) => x.setAttribute('aria-pressed', String(LAP_CHOICES[i] === n)));
+      });
+      return b;
+    });
+    this.startBtn = el('button', { className: 'nr-btn nr-primary', type: 'button', textContent: 'Mulai Balapan' });
+    this.startBtn.addEventListener('click', () => onStart(this.laps));
+    this.soundBtn = el('button', { className: 'nr-btn', type: 'button' });
+    this.soundBtn.addEventListener('click', onToggleSound);
+    this.setMuted(muted);
+
+    const lapLabel = el('span', { className: 'nr-label', id: 'nr-laps-label', textContent: 'Jumlah lap' });
+    const lapGroup = el('div', { className: 'nr-group' }, this.lapButtons);
+    lapGroup.setAttribute('role', 'group');
+    lapGroup.setAttribute('aria-labelledby', 'nr-laps-label');
+
+    this.menu = el('div', { className: 'nr-overlay' }, [
+      el('div', { className: 'nr-panel' }, [
+        el('h1', { textContent: 'NvanRacer' }),
+        el('p', { textContent: 'Lawan 3 bot. Kejar lap tercepat.' }),
+        el('div', { className: 'nr-row' }, [el('span', { textContent: 'Lap terbaik' }), this.bestText]),
+        el('div', {}, [lapLabel, lapGroup]),
+        this.startBtn,
+        this.soundBtn,
+        el('p', { className: 'nr-label', textContent: 'Panah atau WASD untuk gas dan belok. Spasi untuk rem. M untuk suara.' }),
+      ]),
+    ]);
+
+    // ---- hitung mundur ----
+    this.count = el('div', { className: 'nr-count', hidden: true });
+
+    // ---- hasil ----
+    this.resultTitle = el('h2');
+    this.resultRows = el('div', { style: 'display:flex;flex-direction:column;gap:8px' });
+    this.retryBtn = el('button', { className: 'nr-btn nr-primary', type: 'button', textContent: 'Main Lagi' });
+    this.retryBtn.addEventListener('click', onRetry);
+    this.menuBtn = el('button', { className: 'nr-btn', type: 'button', textContent: 'Kembali ke Menu' });
+    this.menuBtn.addEventListener('click', onMenu);
+    this.result = el('div', { className: 'nr-overlay', hidden: true }, [
+      el('div', { className: 'nr-panel' }, [this.resultTitle, this.resultRows, this.retryBtn, this.menuBtn]),
+    ]);
+
+    document.body.append(this.menu, this.count, this.result);
+  }
+
+  setMuted(muted) {
+    this.soundBtn.textContent = `Suara: ${muted ? 'mati' : 'nyala'}`;
+  }
+
+  showMenu(best) {
+    this.bestText.textContent = formatTime(best);
+    this.menu.hidden = false;
+    this.startBtn.focus();
+  }
+
+  hideMenu() {
+    this.menu.hidden = true;
+  }
+
+  setCountdown(text) {
+    this.count.hidden = text == null;
+    this.count.textContent = text ?? '';
+  }
+
+  showResult({ place, total, raceTime, bestRaceLap, best, newRecord }) {
+    this.resultTitle.textContent = place === 1 ? 'Juara 1!' : `Posisi ${place} dari ${total}`;
+    this.resultRows.innerHTML = '';
+    const rows = [
+      ['Waktu total', formatTime(raceTime)],
+      ['Lap tercepat balapan', formatTime(bestRaceLap)],
+      ['Rekor lap', formatTime(best)],
+    ];
+    for (const [label, value] of rows) {
+      this.resultRows.append(el('div', { className: 'nr-row' }, [el('span', { textContent: label }), el('span', { textContent: value })]));
+    }
+    if (newRecord) this.resultRows.append(el('p', { className: 'nr-good', textContent: 'Rekor lap baru!' }));
+    this.result.hidden = false;
+    this.retryBtn.focus();
+  }
+
+  hideResult() {
+    this.result.hidden = true;
+  }
+}

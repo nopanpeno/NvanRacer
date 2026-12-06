@@ -10,7 +10,7 @@ export function formatTime(sec) {
   return `${m}:${String(s).padStart(2, '0')}.${String(r).padStart(3, '0')}`;
 }
 
-function loadBest() {
+export function loadBest() {
   try {
     const v = parseFloat(localStorage.getItem(STORAGE_KEY));
     return Number.isFinite(v) && v > 0 ? v : null;

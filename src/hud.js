@@ -17,7 +17,13 @@ export class Hud {
     this.flashUntil = 0;
   }
 
-  update(speedKmh, timer, nowMs, place, total) {
+  setVisible(visible) {
+    const d = visible ? '' : 'none';
+    this.speed.style.display = d;
+    this.laps.style.display = d;
+  }
+
+  update(speedKmh, timer, nowMs, place, total, lap, totalLaps) {
     this.speed.textContent = `${speedKmh} km/j`;
 
     if (timer.newBest) {
@@ -29,7 +35,7 @@ export class Hud {
     this.laps.innerHTML = '';
     const rows = [
       [`POSISI ${place}/${total}`, ''],
-      [`LAP ${timer.lap}`, ''],
+      [`LAP ${lap}/${totalLaps}`, ''],
       ['Waktu', formatTime(timer.current)],
       ['Terakhir', formatTime(timer.lastLap)],
       ['Terbaik', formatTime(timer.best) + (flash ? '  REKOR BARU!' : '')],
