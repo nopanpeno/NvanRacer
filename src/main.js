@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { Car } from './car.js';
 import { Track } from './track.js';
+import { LapTimer } from './lap.js';
+import { Hud } from './hud.js';
 import { readInput } from './input.js';
 
 const scene = new THREE.Scene();
@@ -56,11 +58,8 @@ function updateCamera(dt) {
   camera.lookAt(camTarget);
 }
 
-// tampilan kecepatan
-const hud = document.createElement('div');
-hud.style.cssText =
-  'position:fixed;left:16px;bottom:16px;color:#fff;font:700 28px system-ui,sans-serif;text-shadow:0 2px 4px #000a';
-document.body.appendChild(hud);
+const hud = new Hud();
+const timer = new LapTimer(track.count);
 
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
@@ -74,6 +73,8 @@ renderer.setAnimationLoop(() => {
   car.update(dt, readInput());
   track.constrain(car, dt);
   updateCamera(dt);
-  hud.textContent = `${Math.round(Math.abs(car.speed) * 3.6)} km/j`;
+  const idx = track.nearest(car.mesh.position.x, car.mesh.position.z);
+  timer.update(dt, idx, Math.abs(car.speed) > 0.5);
+  hud.update(Math.round(Math.abs(car.speed) * 3.6), timer, performance.now());
   renderer.render(scene, camera);
 });
