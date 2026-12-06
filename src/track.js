@@ -45,6 +45,19 @@ export class Track {
     return { position: p.clone(), heading: Math.atan2(-t.x, -t.z) };
   }
 
+  // slot di grid: back = jarak di belakang garis, lat = geser kiri (+) atau kanan (-)
+  gridPose(back, lat) {
+    const p = this.points[0];
+    const t = this.tangents[0];
+    const l = this.lefts[0];
+    const position = new THREE.Vector3(
+      p.x - t.x * back + l.x * lat,
+      0,
+      p.z - t.z * back + l.z * lat
+    );
+    return { position, heading: Math.atan2(-t.x, -t.z) };
+  }
+
   buildRoad() {
     const positions = [];
     const indices = [];

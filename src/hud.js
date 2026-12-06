@@ -17,7 +17,7 @@ export class Hud {
     this.flashUntil = 0;
   }
 
-  update(speedKmh, timer, nowMs) {
+  update(speedKmh, timer, nowMs, place, total) {
     this.speed.textContent = `${speedKmh} km/j`;
 
     if (timer.newBest) {
@@ -28,6 +28,7 @@ export class Hud {
 
     this.laps.innerHTML = '';
     const rows = [
+      [`POSISI ${place}/${total}`, ''],
       [`LAP ${timer.lap}`, ''],
       ['Waktu', formatTime(timer.current)],
       ['Terakhir', formatTime(timer.lastLap)],
