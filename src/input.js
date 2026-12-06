@@ -1,5 +1,8 @@
-// Baca keyboard. Panah atau WASD. Spasi = rem.
+// Baca keyboard (panah atau WASD, spasi = rem) dan tombol sentuh.
 const keys = new Set();
+
+// diisi oleh tombol di layar (touch.js)
+export const touchState = { up: false, down: false, left: false, right: false };
 
 window.addEventListener('keydown', (e) => {
   keys.add(e.code);
@@ -10,10 +13,10 @@ window.addEventListener('keyup', (e) => keys.delete(e.code));
 window.addEventListener('blur', () => keys.clear());
 
 export function readInput() {
-  const up = keys.has('ArrowUp') || keys.has('KeyW');
-  const down = keys.has('ArrowDown') || keys.has('KeyS');
-  const left = keys.has('ArrowLeft') || keys.has('KeyA');
-  const right = keys.has('ArrowRight') || keys.has('KeyD');
+  const up = keys.has('ArrowUp') || keys.has('KeyW') || touchState.up;
+  const down = keys.has('ArrowDown') || keys.has('KeyS') || touchState.down;
+  const left = keys.has('ArrowLeft') || keys.has('KeyA') || touchState.left;
+  const right = keys.has('ArrowRight') || keys.has('KeyD') || touchState.right;
   return {
     throttle: (up ? 1 : 0) - (down ? 1 : 0),
     steer: (left ? 1 : 0) - (right ? 1 : 0),

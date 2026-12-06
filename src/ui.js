@@ -55,7 +55,7 @@ function el(tag, props = {}, children = []) {
 }
 
 export class Ui {
-  constructor({ laps, muted, onStart, onRetry, onMenu, onToggleSound }) {
+  constructor({ laps, muted, touch, onStart, onRetry, onMenu, onToggleSound }) {
     document.head.append(el('style', { textContent: CSS }));
     this.laps = laps;
 
@@ -90,7 +90,9 @@ export class Ui {
         el('div', {}, [lapLabel, lapGroup]),
         this.startBtn,
         this.soundBtn,
-        el('p', { className: 'nr-label', textContent: 'Panah atau WASD untuk gas dan belok. Spasi untuk rem. M untuk suara.' }),
+        el('p', { className: 'nr-label', textContent: touch
+            ? 'Tahan tombol di layar: panah untuk belok, GAS untuk maju, REM untuk rem dan mundur.'
+            : 'Panah atau WASD untuk gas dan belok. Spasi untuk rem. M untuk suara.' }),
       ]),
     ]);
 
