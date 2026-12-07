@@ -1,15 +1,17 @@
 import { Car } from './car.js';
+import { MODELS } from './models.js';
 
 const LOOK_AHEAD = 12;   // titik di depan yang dituju (sekitar 24 unit)
 const CORNER_LOOK = 20;  // titik di depan untuk menilai tikungan
 
 // Bot ikut garis trek. Beda bot = beda kecepatan dan jalur.
 export class Bot {
-  constructor(track, { color, maxSpeed, lane }) {
+  constructor(track, { color, maxSpeed, lane, model = 'sport' }) {
     this.track = track;
     this.lane = lane; // geser dari tengah jalan
     this.topSpeed = maxSpeed;
-    this.car = new Car({ color, maxSpeed });
+    // tampilan boleh beda, tapi cara jalan bot tetap sama (sudah disetel untuk Sport)
+    this.car = new Car({ color, maxSpeed, model, handling: MODELS.sport.handling });
   }
 
   update(dt) {

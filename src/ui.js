@@ -1,6 +1,8 @@
 import { formatTime } from './lap.js';
+import { MODELS, MODEL_IDS } from './models.js';
 
 const LAPS_KEY = 'nvanracer.laps';
+const MODEL_KEY = 'nvanracer.model';
 export const LAP_CHOICES = [1, 3, 5];
 
 export function loadLaps() {
@@ -9,6 +11,23 @@ export function loadLaps() {
     return LAP_CHOICES.includes(v) ? v : 3;
   } catch {
     return 3;
+  }
+}
+
+export function loadModel() {
+  try {
+    const v = localStorage.getItem(MODEL_KEY);
+    return MODEL_IDS.includes(v) ? v : 'sport';
+  } catch {
+    return 'sport';
+  }
+}
+
+function saveModel(v) {
+  try {
+    localStorage.setItem(MODEL_KEY, v);
+  } catch {
+    // abaikan
   }
 }
 
@@ -24,6 +43,7 @@ const CSS = `
 .nr-overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;
   background:rgba(8,12,16,.55);font-family:system-ui,sans-serif;color:#fff;padding:16px;box-sizing:border-box}
 .nr-overlay[hidden]{display:none}
+@media (min-width:700px){.nr-overlay.nr-menu{justify-content:flex-start;padding-left:6vw}}
 .nr-panel{width:min(92vw,420px);background:rgba(16,20,24,.92);border:1px solid #2c3640;
   border-radius:14px;padding:24px;box-sizing:border-box;display:flex;flex-direction:column;gap:14px}
 .nr-panel h1{margin:0;font-size:32px;letter-spacing:.5px}
@@ -55,7 +75,7 @@ function el(tag, props = {}, children = []) {
 }
 
 export class Ui {
-  constructor({ laps, muted, touch, onStart, onRetry, onMenu, onToggleSound }) {
+  constructor({ laps, model, muted, touch, onStart, onRetry, onMenu, onModelChange, onToggleSound }) {
     document.head.append(el('style', { textContent: CSS }));
     this.laps = laps;
 
@@ -71,6 +91,24 @@ export class Ui {
       });
       return b;
     });
+    // pilih model mobil
+    this.blurb = el('p', { className: 'nr-label', textContent: MODELS[model].blurb });
+    this.modelButtons = MODEL_IDS.map((id) => {
+      const b = el('button', { className: 'nr-btn', type: 'button', textContent: MODELS[id].label });
+      b.setAttribute('aria-pressed', String(id === model));
+      b.addEventListener('click', () => {
+        saveModel(id);
+        this.blurb.textContent = MODELS[id].blurb;
+        this.modelButtons.forEach((x, i) => x.setAttribute('aria-pressed', String(MODEL_IDS[i] === id)));
+        onModelChange(id);
+      });
+      return b;
+    });
+    const modelLabel = el('span', { className: 'nr-label', id: 'nr-model-label', textContent: 'Model mobil' });
+    const modelGroup = el('div', { className: 'nr-group' }, this.modelButtons);
+    modelGroup.setAttribute('role', 'group');
+    modelGroup.setAttribute('aria-labelledby', 'nr-model-label');
+
     this.startBtn = el('button', { className: 'nr-btn nr-primary', type: 'button', textContent: 'Mulai Balapan' });
     this.startBtn.addEventListener('click', () => onStart(this.laps));
     this.soundBtn = el('button', { className: 'nr-btn', type: 'button' });
@@ -82,11 +120,12 @@ export class Ui {
     lapGroup.setAttribute('role', 'group');
     lapGroup.setAttribute('aria-labelledby', 'nr-laps-label');
 
-    this.menu = el('div', { className: 'nr-overlay' }, [
+    this.menu = el('div', { className: 'nr-overlay nr-menu' }, [
       el('div', { className: 'nr-panel' }, [
         el('h1', { textContent: 'NvanRacer' }),
         el('p', { textContent: 'Lawan 3 bot. Kejar lap tercepat.' }),
-        el('div', { className: 'nr-row' }, [el('span', { textContent: 'Lap terbaik' }), this.bestText]),
+        el('div', { className: 'nr-row' }, [el('span', { textContent: 'Lap terbaik (model ini)' }), this.bestText]),
+        el('div', {}, [modelLabel, modelGroup, this.blurb]),
         el('div', {}, [lapLabel, lapGroup]),
         this.startBtn,
         this.soundBtn,
@@ -117,8 +156,12 @@ export class Ui {
     this.soundBtn.textContent = `Suara: ${muted ? 'mati' : 'nyala'}`;
   }
 
-  showMenu(best) {
+  setBest(best) {
     this.bestText.textContent = formatTime(best);
+  }
+
+  showMenu(best) {
+    this.setBest(best);
     this.menu.hidden = false;
     this.startBtn.focus();
   }

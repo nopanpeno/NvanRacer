@@ -1,59 +1,91 @@
 import * as THREE from 'three';
+import { MODELS } from './models.js';
 
 // Fisika palsu: mobil geser maju sesuai arah, belok sesuai sudut.
-const MAX_SPEED = 40;      // unit per detik
 const MAX_REVERSE = 12;
-const ACCEL = 25;
-const BRAKE = 50;
-const DRAG = 8;            // pelan sendiri kalau lepas gas
-const TURN_RATE = 2.2;     // radian per detik
+
+// bayangan lembut: gradien bulat, dibuat sekali dan dipakai semua mobil
+let shadowTexture = null;
+function getShadowTexture() {
+  if (!shadowTexture) {
+    const c = document.createElement('canvas');
+    c.width = c.height = 128;
+    const g = c.getContext('2d');
+    const grad = g.createRadialGradient(64, 64, 6, 64, 64, 62);
+    grad.addColorStop(0, 'rgba(0,0,0,0.55)');
+    grad.addColorStop(0.6, 'rgba(0,0,0,0.3)');
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 128, 128);
+    shadowTexture = new THREE.CanvasTexture(c);
+  }
+  return shadowTexture;
+}
+
+function disposeTree(root) {
+  root.traverse((o) => {
+    if (o.geometry) o.geometry.dispose();
+    if (o.material) o.material.dispose();
+  });
+}
 
 export class Car {
-  constructor({ color = 0xe63946, maxSpeed = MAX_SPEED } = {}) {
-    this.maxSpeed = maxSpeed;
+  // handling dan maxSpeed bisa dipaksa dari luar (dipakai bot). Kalau tidak, ikut model.
+  constructor({ color = 0xe63946, model = 'sport', maxSpeed, handling } = {}) {
+    this.color = color;
+    this.fixed = { maxSpeed, handling };
     this.speed = 0;
     this.heading = 0; // 0 = menghadap -Z
+    this.steerVis = 0;
+    this.roll = 0;
+    this.pitch = 0;
 
     this.mesh = new THREE.Group();
 
-    const body = new THREE.Mesh(
-      new THREE.BoxGeometry(1.6, 0.5, 3.2),
-      new THREE.MeshStandardMaterial({ color })
+    // bayangan bulat di tanah
+    const shadow = new THREE.Mesh(
+      new THREE.PlaneGeometry(3.4, 5.6),
+      new THREE.MeshBasicMaterial({ map: getShadowTexture(), transparent: true, depthWrite: false })
     );
-    body.position.y = 0.45;
+    shadow.rotation.x = -Math.PI / 2;
+    shadow.position.y = 0.04;
+    this.mesh.add(shadow);
 
-    const cabin = new THREE.Mesh(
-      new THREE.BoxGeometry(1.2, 0.4, 1.4),
-      new THREE.MeshStandardMaterial({ color: 0x1d3557 })
-    );
-    cabin.position.set(0, 0.9, 0.2);
+    this.setModel(model);
+  }
 
-    const wheelGeo = new THREE.CylinderGeometry(0.35, 0.35, 0.3, 12);
-    wheelGeo.rotateZ(Math.PI / 2);
-    const wheelMat = new THREE.MeshStandardMaterial({ color: 0x111111 });
-    for (const [x, z] of [[-0.85, -1.1], [0.85, -1.1], [-0.85, 1.1], [0.85, 1.1]]) {
-      const w = new THREE.Mesh(wheelGeo, wheelMat);
-      w.position.set(x, 0.35, z);
-      this.mesh.add(w);
+  setModel(model) {
+    if (this.body) {
+      this.mesh.remove(this.body);
+      disposeTree(this.body);
     }
-
-    this.mesh.add(body, cabin);
+    const def = MODELS[model] ?? MODELS.sport;
+    this.model = MODELS[model] ? model : 'sport';
+    const built = def.build(this.color);
+    this.body = built.group;
+    this.wheels = built.wheels;
+    this.mesh.add(this.body);
+    this.handling = this.fixed.handling ?? def.handling;
+    this.maxSpeed = this.fixed.maxSpeed ?? this.handling.maxSpeed;
   }
 
   update(dt, input) {
+    const h = this.handling;
+    const prevSpeed = this.speed;
+
     // gas dan rem
     if (input.throttle > 0) {
-      this.speed += ACCEL * dt;
+      this.speed += h.accel * dt;
     } else if (input.throttle < 0) {
       // tekan mundur: rem dulu kalau masih maju
-      this.speed -= (this.speed > 0 ? BRAKE : ACCEL) * dt;
+      this.speed -= (this.speed > 0 ? h.brake : h.accel) * dt;
     } else {
-      const d = Math.min(Math.abs(this.speed), DRAG * dt);
+      const d = Math.min(Math.abs(this.speed), h.drag * dt);
       this.speed -= Math.sign(this.speed) * d;
     }
 
     if (input.brake) {
-      const d = Math.min(Math.abs(this.speed), BRAKE * dt);
+      const d = Math.min(Math.abs(this.speed), h.brake * dt);
       this.speed -= Math.sign(this.speed) * d;
     }
 
@@ -62,11 +94,31 @@ export class Car {
     // belok: makin pelan, makin kecil belokan. Mundur belok terbalik.
     const speedFactor = Math.min(Math.abs(this.speed) / 8, 1);
     const dir = this.speed >= 0 ? 1 : -1;
-    this.heading += input.steer * TURN_RATE * speedFactor * dir * dt;
+    this.heading += input.steer * h.turn * speedFactor * dir * dt;
 
     // geser maju
     this.mesh.position.x -= Math.sin(this.heading) * this.speed * dt;
     this.mesh.position.z -= Math.cos(this.heading) * this.speed * dt;
     this.mesh.rotation.y = this.heading;
+
+    this.animate(dt, input, speedFactor, dt > 0 ? (this.speed - prevSpeed) / dt : 0);
+  }
+
+  // gerak tampilan saja: roda berputar dan belok, badan miring
+  animate(dt, input, speedFactor, accel) {
+    const k = 1 - Math.exp(-10 * dt);
+
+    this.steerVis += (input.steer * 0.45 - this.steerVis) * k;
+    for (const w of this.wheels) {
+      w.spin.rotation.x -= (this.speed * dt) / w.r;
+      if (w.front) w.pivot.rotation.y = this.steerVis;
+    }
+
+    const rollTarget = -input.steer * speedFactor * 0.045;
+    const pitchTarget = THREE.MathUtils.clamp(accel * 0.0014, -0.045, 0.045);
+    this.roll += (rollTarget - this.roll) * k;
+    this.pitch += (pitchTarget - this.pitch) * k;
+    this.body.rotation.z = this.roll;
+    this.body.rotation.x = this.pitch;
   }
 }
