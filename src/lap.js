@@ -1,4 +1,5 @@
-const STORAGE_KEY = 'nvanracer.bestLap';
+const LEGACY_KEY = 'nvanracer.bestLap'; // rekor lama = model Sport
+const keyFor = (model) => `nvanracer.bestLap.${model}`;
 const CHECKPOINTS = 3; // titik periksa: 1/4, 1/2, 3/4 trek
 
 export function formatTime(sec) {
@@ -10,18 +11,24 @@ export function formatTime(sec) {
   return `${m}:${String(s).padStart(2, '0')}.${String(r).padStart(3, '0')}`;
 }
 
-export function loadBest() {
+function readKey(key) {
+  const v = parseFloat(localStorage.getItem(key));
+  return Number.isFinite(v) && v > 0 ? v : null;
+}
+
+// rekor lap tercepat per model mobil
+export function loadBest(model = 'sport') {
   try {
-    const v = parseFloat(localStorage.getItem(STORAGE_KEY));
-    return Number.isFinite(v) && v > 0 ? v : null;
+    const v = readKey(keyFor(model));
+    return v ?? (model === 'sport' ? readKey(LEGACY_KEY) : null);
   } catch {
     return null;
   }
 }
 
-function saveBest(sec) {
+function saveBest(model, sec) {
   try {
-    localStorage.setItem(STORAGE_KEY, String(sec));
+    localStorage.setItem(keyFor(model), String(sec));
   } catch {
     // localStorage mati (mode privat). Abaikan.
   }
@@ -31,14 +38,15 @@ function saveBest(sec) {
 // Lap sah hanya kalau semua titik periksa dilewati berurutan, jadi
 // tidak bisa curang dengan mundur atau putar balik di garis start.
 export class LapTimer {
-  constructor(pointCount) {
+  constructor(pointCount, model = 'sport') {
     this.n = pointCount;
+    this.model = model;
     this.started = false;
     this.time = 0;       // jam balapan, detik
     this.lapStart = 0;
     this.lap = 1;
     this.lastLap = null;
-    this.best = loadBest();
+    this.best = loadBest(model);
     this.newBest = false; // true sesaat setelah rekor baru
     this.nextCp = 1;
     this.prevIdx = null;
@@ -80,7 +88,7 @@ export class LapTimer {
         this.newBest = this.best == null || t < this.best;
         if (this.newBest) {
           this.best = t;
-          saveBest(t);
+          saveBest(this.model, t);
         }
         this.lap++;
         event = 'lap';

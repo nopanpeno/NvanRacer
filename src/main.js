@@ -7,7 +7,7 @@ import { Bot } from './bot.js';
 import { Progress, Race, placeOf, separate } from './race.js';
 import { readInput } from './input.js';
 import { Sound } from './audio.js';
-import { Ui, loadLaps } from './ui.js';
+import { Ui, loadLaps, loadModel } from './ui.js';
 import { TouchControls } from './touch.js';
 
 const scene = new THREE.Scene();
@@ -56,13 +56,14 @@ function placeOnGrid(car, slot) {
   car.mesh.rotation.y = pose.heading;
 }
 
-const car = new Car();
+let selectedModel = loadModel();
+const car = new Car({ model: selectedModel });
 placeOnGrid(car, GRID[2]);
 scene.add(car.mesh);
 
 const bots = [
   new Bot(track, { color: 0x2a9d8f, maxSpeed: 37, lane: -2 }),
-  new Bot(track, { color: 0xf4a261, maxSpeed: 33, lane: 2 }),
+  new Bot(track, { color: 0xf4a261, maxSpeed: 33, lane: 2, model: 'formula' }),
   new Bot(track, { color: 0x8e6bd6, maxSpeed: 29, lane: 0 }),
 ];
 [GRID[0], GRID[1], GRID[3]].forEach((slot, i) => {
@@ -85,11 +86,11 @@ function resetRace() {
     placeOnGrid(c, [GRID[2], GRID[0], GRID[1], GRID[3]][i]);
     c.speed = 0;
   });
-  timer = new LapTimer(track.count);
+  timer = new LapTimer(track.count, selectedModel);
   progress = racers.map((r) => new Progress(track.count, track.nearest(r.mesh.position.x, r.mesh.position.z)));
   race = new Race(track.count, racers.length, totalLaps);
   raceLaps = [];
-  bestAtStart = loadBest();
+  bestAtStart = loadBest(selectedModel);
 }
 
 const sound = new Sound();
@@ -100,6 +101,7 @@ const touch = new TouchControls();
 function startRace(laps) {
   totalLaps = laps;
   sound.unlock();
+  camera.clearViewOffset();
   resetRace();
   ui.hideMenu();
   ui.hideResult();
@@ -117,7 +119,7 @@ function toMenu() {
   touch.setVisible(false);
   resetRace();
   state = 'menu';
-  ui.showMenu(loadBest());
+  ui.showMenu(loadBest(selectedModel));
 }
 
 function finishRace(now) {
@@ -129,7 +131,7 @@ function finishRace(now) {
     total: racers.length,
     raceTime: race.finishTime[0],
     bestRaceLap: raceBest,
-    best: loadBest(),
+    best: loadBest(selectedModel),
     newRecord: raceBest != null && (bestAtStart == null || raceBest < bestAtStart),
   });
   sound.fanfare();
@@ -141,11 +143,18 @@ function toggleSound() {
 
 const ui = new Ui({
   laps: totalLaps,
+  model: selectedModel,
   muted: sound.muted,
   touch: touch.enabled,
   onStart: startRace,
   onRetry: () => startRace(totalLaps),
   onMenu: toMenu,
+  onModelChange: (id) => {
+    selectedModel = id;
+    car.setModel(id);
+    resetRace();
+    ui.setBest(loadBest(id));
+  },
   onToggleSound: toggleSound,
 });
 window.addEventListener('keydown', (e) => {
@@ -153,14 +162,13 @@ window.addEventListener('keydown', (e) => {
 });
 
 resetRace();
-ui.showMenu(loadBest());
+ui.showMenu(loadBest(selectedModel));
 
 // ---- kamera ----
 const camOffset = new THREE.Vector3(0, 4, 9);
 const camTarget = new THREE.Vector3();
 const camPos = new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0);
-const menuCenter = track.gridPose(10, 0).position;
 
 function updateCamera(dt) {
   camPos.copy(camOffset).applyAxisAngle(UP, car.heading).add(car.mesh.position);
@@ -171,11 +179,22 @@ function updateCamera(dt) {
   camera.lookAt(camTarget);
 }
 
-// di menu: kamera muter pelan di sekitar grid start
+// di menu: kamera muter pelan mengelilingi mobil pemain
 function menuCamera(seconds) {
-  const a = seconds * 0.25;
-  camera.position.set(menuCenter.x + Math.cos(a) * 22, 7, menuCenter.z + Math.sin(a) * 22);
-  camera.lookAt(menuCenter.x, 1, menuCenter.z);
+  const a = seconds * 0.35;
+  const c = car.mesh.position;
+  camera.position.set(c.x + Math.cos(a) * 7.5, 2.6, c.z + Math.sin(a) * 7.5);
+  camera.lookAt(c.x, 0.7, c.z);
+
+  // layar lebar: panel menu di kiri, geser gambar supaya mobil di ruang kosong sebelah kanan
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  if (w >= 700) {
+    const free = (0.06 * w + Math.min(0.92 * w, 420) + w) / 2;
+    camera.setViewOffset(w, h, -(free - w / 2), 0, w, h);
+  } else {
+    camera.clearViewOffset();
+  }
 }
 
 window.addEventListener('resize', () => {
