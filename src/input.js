@@ -23,3 +23,9 @@ export function readInput() {
     brake: keys.has('Space'),
   };
 }
+
+// lepas semua tombol (dipakai saat jeda, supaya mobil tidak jalan sendiri setelah lanjut)
+export function clearInput() {
+  keys.clear();
+  for (const k of Object.keys(touchState)) touchState[k] = false;
+}

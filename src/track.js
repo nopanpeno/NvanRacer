@@ -1,9 +1,82 @@
 import * as THREE from 'three';
+import { gfx, makeCanvas, hex } from './util.js';
 
 const SPACING = 2;        // jarak antar titik jalan (unit)
 const WALL_THICK = 0.8;
 const WALL_HEIGHT = 1.2;
 const CAR_MARGIN = 1.4;   // jarak aman mobil dari tembok
+const ROAD_TILE = 16;     // panjang satu ulangan tekstur jalan (unit)
+
+function texture(canvas, repeatX = 1, repeatY = 1, wrapX = THREE.ClampToEdgeWrapping) {
+  const t = new THREE.CanvasTexture(canvas);
+  t.wrapS = wrapX;
+  t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(repeatX, repeatY);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = gfx.anisotropy;
+  return t;
+}
+
+// aspal berbintik, garis tepi, dan garis tengah putus-putus
+function roadTexture(theme) {
+  const W = 256, H = 256;
+  const c = makeCanvas(W, H);
+  const g = c.getContext('2d');
+  g.fillStyle = hex(theme.road);
+  g.fillRect(0, 0, W, H);
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < 2600; i++) {
+    g.fillStyle = rnd() < 0.5 ? 'rgba(255,255,255,0.07)' : 'rgba(0,0,0,0.12)';
+    g.fillRect(rnd() * W, rnd() * H, 1 + rnd() * 2, 1 + rnd() * 2);
+  }
+  // garis tepi
+  g.fillStyle = 'rgba(245,245,245,0.92)';
+  g.fillRect(W * 0.035, 0, W * 0.03, H);
+  g.fillRect(W * 0.935, 0, W * 0.03, H);
+  // garis tengah putus-putus: dua garis per ulangan
+  g.fillStyle = hex(theme.lineColor ?? 0xffffff);
+  g.fillRect(W * 0.485, 0, W * 0.03, H * 0.25);
+  g.fillRect(W * 0.485, H * 0.5, W * 0.03, H * 0.25);
+  return texture(c);
+}
+
+function checkerTexture(cols) {
+  const cell = 16;
+  const c = makeCanvas(cols * cell, 2 * cell);
+  const g = c.getContext('2d');
+  for (let r = 0; r < 2; r++) {
+    for (let k = 0; k < cols; k++) {
+      g.fillStyle = (r + k) % 2 ? '#f4f4f4' : '#111111';
+      g.fillRect(k * cell, r * cell, cell, cell);
+    }
+  }
+  const t = texture(c);
+  t.wrapT = THREE.ClampToEdgeWrapping;
+  return t;
+}
+
+function bannerTexture(theme) {
+  const c = makeCanvas(1024, 160);
+  const g = c.getContext('2d');
+  g.fillStyle = '#15181d';
+  g.fillRect(0, 0, 1024, 160);
+  g.fillStyle = hex(theme.wallA);
+  g.fillRect(0, 0, 1024, 18);
+  g.fillRect(0, 142, 1024, 18);
+  g.fillStyle = hex(theme.wallB);
+  g.fillRect(0, 18, 1024, 6);
+  g.fillRect(0, 136, 1024, 6);
+  g.fillStyle = '#ffffff';
+  g.font = '800 92px system-ui, Arial, sans-serif';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText('NVANRACER', 512, 84);
+  const t = texture(c);
+  t.wrapT = THREE.ClampToEdgeWrapping;
+  return t;
+}
+
 
 export class Track {
   // def = satu isi dari maps.js: { points, halfWidth, theme }
@@ -36,7 +109,7 @@ export class Track {
     }
 
     this.group = new THREE.Group();
-    this.group.add(this.buildRoad(), this.buildStartLine(), ...this.buildWalls());
+    this.group.add(this.buildRoad(), this.buildStartLine(), this.buildGantry(), ...this.buildWalls());
   }
 
   // posisi dan arah mobil di garis start
@@ -61,36 +134,84 @@ export class Track {
 
   buildRoad() {
     const positions = [];
+    const uvs = [];
+    const normals = [];
     const indices = [];
-    for (let i = 0; i < this.count; i++) {
-      const p = this.points[i];
-      const l = this.lefts[i];
+    const n = this.count;
+    let dist = 0;
+    // satu pasang titik ekstra di akhir (sama dengan titik 0) supaya tekstur menyambung tanpa lompatan di tengah jalan
+    for (let i = 0; i <= n; i++) {
+      const p = this.points[i % n];
+      const l = this.lefts[i % n];
+      if (i > 0) dist += p.distanceTo(this.points[i - 1]);
       positions.push(
         p.x + l.x * this.halfWidth, 0.03, p.z + l.z * this.halfWidth,
         p.x - l.x * this.halfWidth, 0.03, p.z - l.z * this.halfWidth
       );
-      const a = i * 2;
-      const b = ((i + 1) % this.count) * 2;
-      // hadap atas (CCW dilihat dari atas)
-      indices.push(a, a + 1, b, a + 1, b + 1, b);
+      normals.push(0, 1, 0, 0, 1, 0);
+      const v = dist / ROAD_TILE;
+      uvs.push(0, v, 1, v);
+      if (i < n) {
+        const a = i * 2;
+        const b = (i + 1) * 2;
+        indices.push(a, a + 1, b, a + 1, b + 1, b);
+      }
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
     geo.setIndex(indices);
-    geo.computeVertexNormals();
-    const mat = new THREE.MeshStandardMaterial({ color: this.colors.road, side: THREE.DoubleSide });
+    const mat = new THREE.MeshStandardMaterial({ map: roadTexture(this.colors), roughness: 0.95, side: THREE.DoubleSide });
     return new THREE.Mesh(geo, mat);
   }
 
+  // garis start kotak-kotak. Sambungan tekstur jalan ada di sini, jadi tertutup.
   buildStartLine() {
     const t = this.tangents[0];
+    const cols = Math.round((this.halfWidth * 2) / 1.2);
     const line = new THREE.Mesh(
-      new THREE.BoxGeometry(this.halfWidth * 2, 0.05, 1.5),
-      new THREE.MeshStandardMaterial({ color: 0xffffff })
+      new THREE.PlaneGeometry(this.halfWidth * 2, 2.4),
+      new THREE.MeshStandardMaterial({ map: checkerTexture(cols), roughness: 0.9 })
     );
-    line.position.copy(this.points[0]).setY(0.06);
-    line.rotation.y = Math.atan2(-t.x, -t.z);
-    return line;
+    line.rotation.x = -Math.PI / 2;
+    const group = new THREE.Group();
+    group.add(line);
+    group.position.copy(this.points[0]).setY(0.06);
+    group.rotation.y = Math.atan2(-t.x, -t.z);
+    return group;
+  }
+
+  // gerbang di atas garis start. Tiang di luar tembok, balok di atas mobil dan kamera.
+  buildGantry() {
+    const t = this.tangents[0];
+    const x = this.halfWidth + 1.8;
+    const dark = new THREE.MeshStandardMaterial({ color: 0x2a2f38, roughness: 0.7, metalness: 0.2 });
+    const banner = new THREE.MeshStandardMaterial({
+      map: bannerTexture(this.colors),
+      emissive: 0xffffff,
+      emissiveMap: null,
+      emissiveIntensity: 0,
+      roughness: 0.6,
+    });
+    banner.emissiveMap = banner.map;
+    banner.emissiveIntensity = this.colors.neonWalls ? 1.0 : 0.3;
+
+    const group = new THREE.Group();
+    for (const side of [-1, 1]) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.6, 7.6, 0.6), dark);
+      post.position.set(side * x, 3.8, 0);
+      group.add(post);
+    }
+    const beam = new THREE.Mesh(
+      new THREE.BoxGeometry(x * 2 + 1.2, 1.7, 0.7),
+      [dark, dark, dark, dark, banner, banner] // +x, -x, +y, -y, +z, -z
+    );
+    beam.position.set(0, 7.7, 0);
+    group.add(beam);
+    group.position.copy(this.points[0]);
+    group.rotation.y = Math.atan2(-t.x, -t.z);
+    return group;
   }
 
   // tembok: kotak-kotak kecil merah putih di kiri dan kanan

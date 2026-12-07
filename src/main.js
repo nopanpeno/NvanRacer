@@ -3,12 +3,12 @@ import { Car } from './car.js';
 import { Track } from './track.js';
 import { MAPS } from './maps.js';
 import { buildScenery } from './scenery.js';
-import { disposeTree } from './util.js';
+import { disposeTree, gfx } from './util.js';
 import { LapTimer, loadBest } from './lap.js';
 import { Hud } from './hud.js';
 import { Bot } from './bot.js';
 import { Progress, Race, placeOf, separate } from './race.js';
-import { readInput } from './input.js';
+import { readInput, clearInput } from './input.js';
 import { Sound } from './audio.js';
 import { Ui, loadLaps, loadModel, loadMap } from './ui.js';
 import { TouchControls } from './touch.js';
@@ -22,6 +22,7 @@ const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerH
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+gfx.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); // garis jalan tetap tajam dari sudut rendah
 document.body.appendChild(renderer.domElement);
 
 const hemi = new THREE.HemisphereLight(0xffffff, 0x445544, 1.3);
@@ -127,6 +128,29 @@ const hud = new Hud();
 hud.setVisible(false);
 const touch = new TouchControls();
 
+// jeda: simpan keadaan sebelumnya (hitung mundur atau balapan) lalu lanjutkan dari situ
+let pausedFrom = null;
+
+function pauseGame() {
+  if (state !== 'racing' && state !== 'countdown') return;
+  pausedFrom = state;
+  state = 'paused';
+  clearInput();
+  touch.release();
+  sound.suspend();
+  ui.setPauseButton(false);
+  ui.showPause();
+}
+
+function resumeGame() {
+  if (state !== 'paused') return;
+  state = pausedFrom;
+  ui.hidePause();
+  ui.setPauseButton(true);
+  sound.resume();
+  if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+}
+
 function startRace(laps) {
   totalLaps = laps;
   sound.unlock();
@@ -134,6 +158,8 @@ function startRace(laps) {
   resetRace();
   ui.hideMenu();
   ui.hideResult();
+  ui.hidePause();
+  ui.setPauseButton(true);
   hud.setVisible(true);
   touch.setVisible(true);
   state = 'countdown';
@@ -143,6 +169,9 @@ function startRace(laps) {
 
 function toMenu() {
   ui.hideResult();
+  ui.hidePause();
+  ui.setPauseButton(false);
+  sound.resume();
   ui.setCountdown(null);
   hud.setVisible(false);
   touch.setVisible(false);
@@ -153,6 +182,7 @@ function toMenu() {
 
 function finishRace(now) {
   state = 'finished';
+  ui.setPauseButton(false);
   touch.setVisible(false);
   const raceBest = raceLaps.length ? Math.min(...raceLaps) : null;
   ui.showResult({
@@ -179,6 +209,8 @@ const ui = new Ui({
   onStart: startRace,
   onRetry: () => startRace(totalLaps),
   onMenu: toMenu,
+  onPause: pauseGame,
+  onResume: resumeGame,
   onModelChange: (id) => {
     selectedModel = id;
     car.setModel(id);
@@ -194,7 +226,16 @@ const ui = new Ui({
   onToggleSound: toggleSound,
 });
 window.addEventListener('keydown', (e) => {
-  if (e.code === 'KeyM' && !e.repeat) toggleSound();
+  if (e.repeat) return;
+  if (e.code === 'KeyM') toggleSound();
+  if (e.code === 'Escape' || e.code === 'KeyP') {
+    if (state === 'paused') resumeGame();
+    else pauseGame();
+  }
+});
+// tab disembunyikan atau pindah aplikasi: jeda otomatis
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) pauseGame();
 });
 
 resetRace();
@@ -247,6 +288,12 @@ renderer.setAnimationLoop(() => {
 
   if (state === 'menu') {
     menuCamera(now / 1000);
+    sound.setEngine(0, false);
+    renderer.render(scene, camera);
+    return;
+  }
+
+  if (state === 'paused') {
     sound.setEngine(0, false);
     renderer.render(scene, camera);
     return;

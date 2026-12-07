@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { gfx, makeCanvas, hex } from './util.js';
 
 // Suasana tiap map: tanah, pohon, batu, kaktus, gedung, lampu, langit.
 // Semua dibuat dari bentuk sederhana dan InstancedMesh (satu gambar per jenis benda).
@@ -38,19 +39,24 @@ function bounds(track, margin) {
   return { x0: x0 - margin, x1: x1 + margin, z0: z0 - margin, z1: z1 + margin };
 }
 
-// titik acak di sekitar trek, tidak menutupi jalan dan tidak saling tindih
-function scatter(track, rand, count, { clear, radius = () => 0, margin = 110 }) {
+// titik acak di sekitar trek, tidak menutupi jalan dan tidak saling tindih.
+// avoid = lingkaran { x, z, r } yang harus dihindari. maxDist = paling jauh dari trek.
+function scatter(track, rand, count, { clear, radius = () => 0, margin = 110, avoid = [], maxDist = Infinity }) {
   const b = bounds(track, margin);
   const edge = track.halfWidth + WALL_GAP;
+  const placed = [...avoid];
   const out = [];
   for (let tries = 0; out.length < count && tries < count * 40; tries++) {
     const x = b.x0 + rand() * (b.x1 - b.x0);
     const z = b.z0 + rand() * (b.z1 - b.z0);
     const r = radius();
     const need = edge + clear + r;
-    if (distToTrack(track, x, z, need) < need) continue;
-    if (out.some((o) => (o.x - x) ** 2 + (o.z - z) ** 2 < (o.r + r + 2) ** 2)) continue;
-    out.push({ x, z, r });
+    const d = distToTrack(track, x, z, maxDist === Infinity ? need : 0);
+    if (d < need || d > maxDist) continue;
+    if (placed.some((o) => (o.x - x) ** 2 + (o.z - z) ** 2 < (o.r + r + 2) ** 2)) continue;
+    const spot = { x, z, r };
+    placed.push(spot);
+    out.push(spot);
   }
   return out;
 }
@@ -95,8 +101,8 @@ const colors = (list) => list.map((c) => new THREE.Color(c));
 
 // ---------------- tiap tema ----------------
 
-function trees(group, track, rand) {
-  const spots = scatter(track, rand, 170, { clear: 5, radius: () => 1.6 });
+function trees(group, track, rand, avoid) {
+  const spots = scatter(track, rand, 170, { clear: 5, radius: () => 1.6, avoid });
   const pl = spots.map((o) => ({ x: o.x, z: o.z, s: 0.8 + rand() * 0.9, rot: rand() * 6.28, tint: rand() }));
   instance(group, [
     { geo: new THREE.CylinderGeometry(0.25, 0.35, 1.6, 6), mat: std(0x6b4a2b), local: local(0, 0.8, 0) },
@@ -105,15 +111,15 @@ function trees(group, track, rand) {
   ], pl);
 }
 
-function desert(group, track, rand) {
+function desert(group, track, rand, avoid) {
   // batu
-  const rocks = scatter(track, rand, 110, { clear: 3, radius: () => 1 + rand() * 2.8 });
+  const rocks = scatter(track, rand, 110, { clear: 3, radius: () => 1 + rand() * 2.8, avoid });
   instance(group, [
     { geo: new THREE.IcosahedronGeometry(1, 0), mat: std(0xffffff), local: local(0, 0.3, 0, 0, 0, 0, 1, 0.65, 1), palette: colors([0x9c7a54, 0xb08a5e, 0x84694a, 0xa5855f]) },
   ], rocks.map((o) => ({ x: o.x, z: o.z, s: o.r, rot: rand() * 6.28, tint: rand() })));
 
   // kaktus
-  const cacti = scatter(track, rand, 90, { clear: 4, radius: () => 1.6 });
+  const cacti = scatter(track, rand, 90, { clear: 4, radius: () => 1.6, avoid });
   const green = std(0x3f7f3a);
   instance(group, [
     { geo: new THREE.CylinderGeometry(0.35, 0.4, 3.2, 7), mat: green, local: local(0, 1.6, 0) },
@@ -140,8 +146,7 @@ function desert(group, track, rand) {
 }
 
 function windowTexture(rand) {
-  const c = document.createElement('canvas');
-  c.width = c.height = 128;
+  const c = makeCanvas(128, 128);
   const g = c.getContext('2d');
   g.fillStyle = '#000';
   g.fillRect(0, 0, 128, 128);
@@ -160,6 +165,7 @@ function windowTexture(rand) {
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = gfx.anisotropy;
   return t;
 }
 
@@ -182,81 +188,281 @@ function buildingGeometry(w, h, d) {
   return geo;
 }
 
-function city(group, track, rand) {
+function glowTexture() {
+  const c = makeCanvas(64, 64);
+  const g = c.getContext('2d');
+  const grad = g.createRadialGradient(32, 32, 1, 32, 32, 31);
+  grad.addColorStop(0, 'rgba(255,255,255,0.75)');
+  grad.addColorStop(0.45, 'rgba(255,255,255,0.28)');
+  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 64, 64);
+  return new THREE.CanvasTexture(c);
+}
+
+function city(group, track, rand, avoid) {
   const textures = [windowTexture(rand), windowTexture(rand), windowTexture(rand)];
   const mats = textures.map(
     (t, i) => new THREE.MeshStandardMaterial({ color: [0x161b2b, 0x1b2236, 0x12192a][i], emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.9, roughness: 0.9 })
   );
 
-  const spots = scatter(track, rand, 130, { clear: 5, radius: () => 7 + rand() * 7, margin: 90 });
+  const spots = scatter(track, rand, 130, { clear: 5, radius: () => 7 + rand() * 7, margin: 90, avoid });
+  const trims = [];
   for (const o of spots) {
     const w = o.r * 1.5 + 4, d = o.r * 1.4 + 4, h = 18 + rand() * 75;
+    const rot = rand() * 0.3 - 0.15;
     const m = new THREE.Mesh(buildingGeometry(w, h, d), mats[Math.floor(rand() * mats.length)]);
     m.position.set(o.x, 0, o.z);
-    m.rotation.y = rand() * 0.3 - 0.15;
+    m.rotation.y = rot;
     group.add(m);
-  }
 
-  // lampu jalan di kedua sisi
+    // garis neon di pinggir atap: empat balok tipis, warna acak per gedung
+    const tint = rand();
+    const c = Math.cos(rot), sn = Math.sin(rot);
+    for (const [ox, oz, sx, sz] of [
+      [0, d / 2 + 0.2, w + 0.8, 0.4], [0, -d / 2 - 0.2, w + 0.8, 0.4],
+      [w / 2 + 0.2, 0, 0.4, d + 0.8], [-w / 2 - 0.2, 0, 0.4, d + 0.8],
+    ]) {
+      trims.push({ x: o.x + ox * c + oz * sn, z: o.z - ox * sn + oz * c, y: h, sx, sy: 1, sz, rot, tint });
+    }
+  }
+  instance(group, [
+    {
+      geo: new THREE.BoxGeometry(1, 0.5, 1),
+      mat: new THREE.MeshBasicMaterial({ color: 0xffffff }),
+      local: local(0, 0.25, 0),
+      palette: colors([0x00d4ff, 0xff2bd6, 0xffd23f, 0x7cff6b]),
+    },
+  ], trims);
+
+  // lampu jalan di kedua sisi, dengan genangan cahaya di aspal
   const lamps = [];
+  const pools = [];
   const off = track.halfWidth + 2.4;
   for (let i = 0; i < track.count; i += 12) {
     const p = track.points[i], l = track.lefts[i];
-    for (const side of [1, -1]) lamps.push({ x: p.x + l.x * off * side, z: p.z + l.z * off * side });
+    for (const side of [1, -1]) {
+      lamps.push({ x: p.x + l.x * off * side, z: p.z + l.z * off * side });
+      pools.push({ x: p.x + l.x * (track.halfWidth - 3.5) * side, z: p.z + l.z * (track.halfWidth - 3.5) * side });
+    }
   }
   instance(group, [
     { geo: new THREE.CylinderGeometry(0.12, 0.16, 6.6, 6), mat: std(0x2a2f3a), local: local(0, 3.3, 0) },
     { geo: new THREE.SphereGeometry(0.5, 8, 6), mat: new THREE.MeshBasicMaterial({ color: 0xffe9a8 }), local: local(0, 6.7, 0) },
   ], lamps);
+  instance(group, [
+    {
+      geo: new THREE.PlaneGeometry(16, 16),
+      mat: new THREE.MeshBasicMaterial({ map: glowTexture(), color: 0xffd9a0, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }),
+      local: local(0, 0.09, 0, -Math.PI / 2),
+    },
+  ], pools);
 }
 
-// bintang, bulan, dan matahari ikut kamera supaya terasa jauh tak terhingga
-function sky(kind, rand) {
+// ---------------- hiasan umum ----------------
+
+// tanah berbintik: bercak terang dan gelap yang menyambung, supaya terasa bergerak saat melaju
+function groundTexture(color, rand) {
+  const S = 256;
+  const c = makeCanvas(S, S);
+  const g = c.getContext('2d');
+  const base = new THREE.Color(color);
+  g.fillStyle = '#' + base.getHexString();
+  g.fillRect(0, 0, S, S);
+  for (let i = 0; i < 150; i++) {
+    const x = rand() * S, y = rand() * S, r = 8 + rand() * 26;
+    const col = base.clone().offsetHSL(0, 0, (rand() - 0.5) * 0.2);
+    g.fillStyle = `rgba(${Math.round(col.r * 255)},${Math.round(col.g * 255)},${Math.round(col.b * 255)},0.38)`;
+    for (const dx of [-S, 0, S]) {
+      for (const dy of [-S, 0, S]) {
+        g.beginPath();
+        g.arc(x + dx, y + dy, r, 0, Math.PI * 2);
+        g.fill();
+      }
+    }
+  }
+  for (let i = 0; i < 700; i++) {
+    g.fillStyle = rand() < 0.5 ? 'rgba(255,255,255,0.07)' : 'rgba(0,0,0,0.1)';
+    g.fillRect(rand() * S, rand() * S, 1.5, 1.5);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(1400 / 36, 1400 / 36);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = gfx.anisotropy;
+  return t;
+}
+
+// bukit (rumput) atau bukit pasir di kejauhan
+function hills(group, track, rand, palette, { count, rMin, rMax, hMin, hMax }) {
+  const spots = scatter(track, rand, count, {
+    clear: 14, radius: () => rMin + rand() * (rMax - rMin), margin: 300, maxDist: 300,
+  });
+  instance(group, [
+    { geo: new THREE.IcosahedronGeometry(1, 1), mat: std(0xffffff), palette: colors(palette) },
+  ], spots.map((o) => ({
+    x: o.x, z: o.z, sx: o.r, sz: o.r * (0.8 + rand() * 0.4), sy: hMin + rand() * (hMax - hMin), rot: rand() * 6.28, tint: rand(),
+  })));
+  return spots;
+}
+
+function crowdTexture(rand) {
+  const c = makeCanvas(128, 32);
+  const g = c.getContext('2d');
+  g.fillStyle = '#1d2129';
+  g.fillRect(0, 0, 128, 32);
+  const shirts = ['#e63946', '#f1c40f', '#2a9d8f', '#4cc9f0', '#f4a261', '#ffffff', '#8e6bd6'];
+  for (let r = 0; r < 4; r++) {
+    for (let k = 0; k < 16; k++) {
+      g.fillStyle = shirts[Math.floor(rand() * shirts.length)];
+      g.fillRect(k * 8 + 1, r * 8 + 3, 6, 5);
+      g.fillStyle = '#e8b890';
+      g.beginPath();
+      g.arc(k * 8 + 4, r * 8 + 2, 1.8, 0, Math.PI * 2);
+      g.fill();
+    }
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = gfx.anisotropy;
+  return t;
+}
+
+// tribun penonton di sisi kiri lurusan start. Kembalikan lingkaran yang harus dihindari hiasan lain.
+function grandstand(group, track, rand) {
+  const t = track.tangents[0], l = track.lefts[0], p = track.points[0];
+  const LEN = 36, TIERS = 5, ROW = 2.2, STEP = 1.2;
+  const crowd = crowdTexture(rand);
+  const dark = std(0x2b303a);
+  const top = std(0x3a404c);
   const g = new THREE.Group();
-  if (kind === 'city') {
+
+  // lokal: X sepanjang trek, +Z menghadap jalan, deret naik ke arah -Z
+  for (let k = 0; k < TIERS; k++) {
+    const h = STEP * (k + 1);
+    const tex = crowd.clone();
+    tex.repeat.set(LEN / 6, k + 1);
+    tex.needsUpdate = true;
+    const front = new THREE.MeshStandardMaterial({ map: tex, roughness: 1 });
+    const m = new THREE.Mesh(new THREE.BoxGeometry(LEN, h, ROW), [dark, dark, top, dark, front, dark]);
+    m.position.set(0, h / 2, -k * ROW - ROW / 2);
+    g.add(m);
+  }
+  const roofH = STEP * TIERS + 5.2;
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(LEN + 2, 0.4, TIERS * ROW + 2), std(track.colors.wallA));
+  roof.position.set(0, roofH, -(TIERS * ROW) / 2 + 0.2);
+  g.add(roof);
+  for (const x of [-LEN / 2, LEN / 2]) {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.4, roofH, 0.4), dark);
+    post.position.set(x, roofH / 2, 0.4);
+    g.add(post);
+  }
+
+  const dist = track.halfWidth + 9;
+  g.position.set(p.x + l.x * dist + t.x * 6, 0, p.z + l.z * dist + t.z * 6);
+  g.rotation.y = Math.atan2(-t.z, t.x);
+  group.add(g);
+
+  return { x: g.position.x + l.x * 5.5, z: g.position.z + l.z * 5.5, r: 26 };
+}
+
+// langit gradasi, awan, bintang, bulan, matahari. Ikut posisi kamera supaya terasa jauh tak terhingga.
+function sky(def, rand) {
+  const th = def.theme;
+  const g = new THREE.Group();
+
+  // kubah gradasi: warna cakrawala sama dengan kabut, jadi tanah menyatu mulus dengan langit
+  const R = 450;
+  const geo = new THREE.SphereGeometry(R, 24, 14);
+  const horizon = new THREE.Color(th.sky);
+  const top = new THREE.Color(th.skyTop);
+  const pos = geo.attributes.position;
+  const col = new Float32Array(pos.count * 3);
+  const c = new THREE.Color();
+  for (let i = 0; i < pos.count; i++) {
+    const k = Math.min(1, Math.max(0, pos.getY(i) / R));
+    c.copy(horizon).lerp(top, Math.pow(k, 0.6));
+    col.set([c.r, c.g, c.b], i * 3);
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  const dome = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false }));
+  dome.renderOrder = -10;
+  dome.frustumCulled = false;
+  g.add(dome);
+
+  if (th.clouds) {
+    const puffs = [];
+    for (let i = 0; i < th.clouds; i++) {
+      const a = rand() * Math.PI * 2;
+      const el = 0.1 + rand() * 0.35;
+      const cx = Math.cos(a) * Math.cos(el) * 400, cy = Math.sin(el) * 400, cz = Math.sin(a) * Math.cos(el) * 400;
+      const n = 3 + Math.floor(rand() * 3);
+      for (let j = 0; j < n; j++) {
+        puffs.push({
+          x: cx + (rand() - 0.5) * 70, y: cy + (rand() - 0.5) * 8, z: cz + (rand() - 0.5) * 70,
+          sx: 26 + rand() * 26, sy: 7 + rand() * 6, sz: 18 + rand() * 14, rot: a,
+        });
+      }
+    }
+    instance(g, [
+      { geo: new THREE.IcosahedronGeometry(1, 1), mat: new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x6d7683, flatShading: true, fog: false }) },
+    ], puffs);
+  }
+
+  if (def.scenery === 'city') {
     const n = 420;
-    const pos = new Float32Array(n * 3);
+    const sp = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) {
       const a = rand() * Math.PI * 2;
       const el = 0.12 + rand() * 1.3;
-      pos[i * 3] = Math.cos(a) * Math.cos(el) * 380;
-      pos[i * 3 + 1] = Math.sin(el) * 380;
-      pos[i * 3 + 2] = Math.sin(a) * Math.cos(el) * 380;
+      sp[i * 3] = Math.cos(a) * Math.cos(el) * 380;
+      sp[i * 3 + 1] = Math.sin(el) * 380;
+      sp[i * 3 + 2] = Math.sin(a) * Math.cos(el) * 380;
     }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    g.add(new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xffffff, size: 2, sizeAttenuation: false, fog: false })));
+    const sg = new THREE.BufferGeometry();
+    sg.setAttribute('position', new THREE.BufferAttribute(sp, 3));
+    g.add(new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xffffff, size: 2, sizeAttenuation: false, fog: false })));
     const moon = new THREE.Mesh(new THREE.SphereGeometry(16, 16, 12), new THREE.MeshBasicMaterial({ color: 0xf2f4ff, fog: false }));
     moon.position.set(-170, 170, -300);
     g.add(moon);
-  } else if (kind === 'desert') {
+  } else if (def.scenery === 'desert') {
     const sun = new THREE.Mesh(new THREE.SphereGeometry(26, 16, 12), new THREE.MeshBasicMaterial({ color: 0xfff1c9, fog: false }));
     sun.position.set(-190, 120, -300);
     g.add(sun);
-  } else {
-    return null;
   }
   return g;
 }
 
 export function buildScenery(def, track) {
+  const th = def.theme;
   const rand = mulberry32(def.scenery.length * 9973 + track.count);
   const group = new THREE.Group();
 
   const ground = new THREE.Mesh(
     new THREE.PlaneGeometry(1400, 1400),
-    new THREE.MeshStandardMaterial({ color: def.theme.ground, roughness: 1 })
+    new THREE.MeshStandardMaterial({ map: groundTexture(th.ground, rand), roughness: 1 })
   );
   ground.rotation.x = -Math.PI / 2;
   group.add(ground);
 
-  const grid = new THREE.GridHelper(1400, 280, def.theme.grid, def.theme.grid);
-  grid.position.y = 0.01;
-  group.add(grid);
+  if (th.grid != null) {
+    const grid = new THREE.GridHelper(1400, 280, th.grid, th.grid);
+    grid.position.y = 0.01;
+    group.add(grid);
+  }
 
-  if (def.scenery === 'trees') trees(group, track, rand);
-  if (def.scenery === 'desert') desert(group, track, rand);
-  if (def.scenery === 'city') city(group, track, rand);
+  // yang besar dulu: tribun, lalu bukit. Hiasan kecil menghindari keduanya.
+  const avoid = [grandstand(group, track, rand)];
+  if (def.scenery === 'trees') {
+    avoid.push(...hills(group, track, rand, th.hills, { count: 16, rMin: 45, rMax: 95, hMin: 14, hMax: 36 }));
+    trees(group, track, rand, avoid);
+  }
+  if (def.scenery === 'desert') {
+    avoid.push(...hills(group, track, rand, th.hills, { count: 14, rMin: 40, rMax: 85, hMin: 8, hMax: 18 }));
+    desert(group, track, rand, avoid);
+  }
+  if (def.scenery === 'city') city(group, track, rand, avoid);
 
-  return { group, sky: sky(def.scenery, rand) };
+  return { group, sky: sky(def, rand) };
 }

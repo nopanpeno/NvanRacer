@@ -1,3 +1,15 @@
+// Pengaturan grafis yang dipakai tekstur. Diisi main.js sesuai kemampuan kartu grafis.
+export const gfx = { anisotropy: 1 };
+
+export function makeCanvas(w, h) {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  return c;
+}
+
+export const hex = (n) => '#' + n.toString(16).padStart(6, '0');
+
 // Buang geometri, material, dan tekstur sebuah pohon objek (dipakai saat ganti map atau model).
 // Material dan tekstur sering dipakai bersama banyak mesh, jadi tiap benda dibuang sekali saja.
 export function disposeTree(root) {

@@ -59,7 +59,7 @@ function saveLaps(v) {
 }
 
 const CSS = `
-.nr-overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;
+.nr-overlay{position:fixed;inset:0;z-index:10;display:flex;align-items:center;justify-content:center;
   background:rgba(8,12,16,.55);font-family:system-ui,sans-serif;color:#fff;padding:16px;box-sizing:border-box}
 .nr-overlay[hidden]{display:none}
 @media (min-width:700px){.nr-overlay.nr-menu{justify-content:flex-start;padding-left:6vw}}
@@ -81,6 +81,13 @@ const CSS = `
 .nr-btn.nr-primary:hover{background:#f04c58}
 .nr-group .nr-btn{flex:1}
 .nr-panel p.nr-good{color:#7CFC8A;font-weight:700}
+.nr-pausebtn{position:fixed;right:16px;top:60px;width:48px;height:48px;border-radius:50%;z-index:6;
+  border:2px solid rgba(255,255,255,.65);background:rgba(16,20,24,.55);display:flex;gap:5px;align-items:center;
+  justify-content:center;padding:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.nr-pausebtn[hidden]{display:none}
+.nr-pausebtn:hover{background:rgba(38,49,58,.75)}
+.nr-pausebtn:focus-visible{outline:3px solid #7CFC8A;outline-offset:2px}
+.nr-pausebtn span{width:5px;height:18px;background:#fff;border-radius:2px}
 .nr-count{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;
   font:800 clamp(64px,18vw,160px) system-ui,sans-serif;color:#fff;text-shadow:0 4px 16px #000a}
 .nr-count[hidden]{display:none}
@@ -94,7 +101,7 @@ function el(tag, props = {}, children = []) {
 }
 
 export class Ui {
-  constructor({ laps, model, map, muted, touch, onStart, onRetry, onMenu, onModelChange, onMapChange, onToggleSound }) {
+  constructor({ laps, model, map, muted, touch, onStart, onRetry, onMenu, onPause, onResume, onModelChange, onMapChange, onToggleSound }) {
     document.head.append(el('style', { textContent: CSS }));
     this.laps = laps;
 
@@ -150,6 +157,8 @@ export class Ui {
     this.startBtn.addEventListener('click', () => onStart(this.laps));
     this.soundBtn = el('button', { className: 'nr-btn', type: 'button' });
     this.soundBtn.addEventListener('click', onToggleSound);
+    this.pauseSoundBtn = el('button', { className: 'nr-btn', type: 'button' });
+    this.pauseSoundBtn.addEventListener('click', onToggleSound);
     this.setMuted(muted);
 
     const lapLabel = el('span', { className: 'nr-label', id: 'nr-laps-label', textContent: 'Jumlah lap' });
@@ -187,11 +196,53 @@ export class Ui {
       el('div', { className: 'nr-panel' }, [this.resultTitle, this.resultRows, this.retryBtn, this.menuBtn]),
     ]);
 
-    document.body.append(this.menu, this.count, this.result);
+    // ---- tombol jeda dan panel jeda ----
+    this.pauseBtn = el('button', { className: 'nr-pausebtn', type: 'button', hidden: true }, [el('span'), el('span')]);
+    this.pauseBtn.setAttribute('aria-label', 'Jeda');
+    this.pauseBtn.title = 'Jeda (Esc)';
+    this.pauseBtn.addEventListener('click', () => {
+      this.pauseBtn.blur(); // supaya Spasi (rem) tidak menekan tombol ini lagi
+      onPause();
+    });
+    this.resumeBtn = el('button', { className: 'nr-btn nr-primary', type: 'button', textContent: 'Lanjutkan' });
+    this.resumeBtn.addEventListener('click', onResume);
+    this.restartBtn = el('button', { className: 'nr-btn', type: 'button', textContent: 'Ulangi Balapan' });
+    this.restartBtn.addEventListener('click', onRetry);
+    this.quitBtn = el('button', { className: 'nr-btn', type: 'button', textContent: 'Kembali ke Menu' });
+    this.quitBtn.addEventListener('click', onMenu);
+    this.pause = el('div', { className: 'nr-overlay', hidden: true }, [
+      el('div', { className: 'nr-panel' }, [
+        el('h2', { textContent: 'Jeda' }),
+        this.resumeBtn,
+        this.restartBtn,
+        this.pauseSoundBtn,
+        this.quitBtn,
+        ...(touch ? [] : [el('p', { className: 'nr-label', textContent: 'Esc atau P untuk lanjut.' })]),
+      ]),
+    ]);
+    this.pause.setAttribute('role', 'dialog');
+    this.pause.setAttribute('aria-label', 'Jeda');
+
+    document.body.append(this.menu, this.count, this.result, this.pauseBtn, this.pause);
   }
 
   setMuted(muted) {
-    this.soundBtn.textContent = `Suara: ${muted ? 'mati' : 'nyala'}`;
+    const text = `Suara: ${muted ? 'mati' : 'nyala'}`;
+    this.soundBtn.textContent = text;
+    this.pauseSoundBtn.textContent = text;
+  }
+
+  setPauseButton(visible) {
+    this.pauseBtn.hidden = !visible;
+  }
+
+  showPause() {
+    this.pause.hidden = false;
+    this.resumeBtn.focus();
+  }
+
+  hidePause() {
+    this.pause.hidden = true;
   }
 
   setBest(best) {
