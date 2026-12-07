@@ -3,7 +3,7 @@ import { Car } from './car.js';
 import { Track } from './track.js';
 import { MAPS } from './maps.js';
 import { buildScenery } from './scenery.js';
-import { disposeTree } from './util.js';
+import { disposeTree, gfx } from './util.js';
 import { LapTimer, loadBest } from './lap.js';
 import { Hud } from './hud.js';
 import { Bot } from './bot.js';
@@ -22,6 +22,7 @@ const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerH
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+gfx.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); // garis jalan tetap tajam dari sudut rendah
 document.body.appendChild(renderer.domElement);
 
 const hemi = new THREE.HemisphereLight(0xffffff, 0x445544, 1.3);
