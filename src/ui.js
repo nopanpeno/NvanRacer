@@ -1,8 +1,10 @@
 import { formatTime } from './lap.js';
 import { MODELS, MODEL_IDS } from './models.js';
+import { MAPS, MAP_IDS } from './maps.js';
 
 const LAPS_KEY = 'nvanracer.laps';
 const MODEL_KEY = 'nvanracer.model';
+const MAP_KEY = 'nvanracer.map';
 export const LAP_CHOICES = [1, 3, 5];
 
 export function loadLaps() {
@@ -20,6 +22,23 @@ export function loadModel() {
     return MODEL_IDS.includes(v) ? v : 'sport';
   } catch {
     return 'sport';
+  }
+}
+
+export function loadMap() {
+  try {
+    const v = localStorage.getItem(MAP_KEY);
+    return MAP_IDS.includes(v) ? v : 'sirkuit';
+  } catch {
+    return 'sirkuit';
+  }
+}
+
+function saveMap(v) {
+  try {
+    localStorage.setItem(MAP_KEY, v);
+  } catch {
+    // abaikan
   }
 }
 
@@ -44,7 +63,7 @@ const CSS = `
   background:rgba(8,12,16,.55);font-family:system-ui,sans-serif;color:#fff;padding:16px;box-sizing:border-box}
 .nr-overlay[hidden]{display:none}
 @media (min-width:700px){.nr-overlay.nr-menu{justify-content:flex-start;padding-left:6vw}}
-.nr-panel{width:min(92vw,420px);background:rgba(16,20,24,.92);border:1px solid #2c3640;
+.nr-panel{max-height:calc(100dvh - 32px);overflow-y:auto;width:min(92vw,420px);background:rgba(16,20,24,.92);border:1px solid #2c3640;
   border-radius:14px;padding:24px;box-sizing:border-box;display:flex;flex-direction:column;gap:14px}
 .nr-panel h1{margin:0;font-size:32px;letter-spacing:.5px}
 .nr-panel h2{margin:0;font-size:26px}
@@ -75,7 +94,7 @@ function el(tag, props = {}, children = []) {
 }
 
 export class Ui {
-  constructor({ laps, model, muted, touch, onStart, onRetry, onMenu, onModelChange, onToggleSound }) {
+  constructor({ laps, model, map, muted, touch, onStart, onRetry, onMenu, onModelChange, onMapChange, onToggleSound }) {
     document.head.append(el('style', { textContent: CSS }));
     this.laps = laps;
 
@@ -109,6 +128,24 @@ export class Ui {
     modelGroup.setAttribute('role', 'group');
     modelGroup.setAttribute('aria-labelledby', 'nr-model-label');
 
+    // pilih map
+    this.mapBlurb = el('p', { className: 'nr-label', textContent: MAPS[map].blurb });
+    this.mapButtons = MAP_IDS.map((id) => {
+      const b = el('button', { className: 'nr-btn', type: 'button', textContent: MAPS[id].label });
+      b.setAttribute('aria-pressed', String(id === map));
+      b.addEventListener('click', () => {
+        saveMap(id);
+        this.mapBlurb.textContent = MAPS[id].blurb;
+        this.mapButtons.forEach((x, i) => x.setAttribute('aria-pressed', String(MAP_IDS[i] === id)));
+        onMapChange(id);
+      });
+      return b;
+    });
+    const mapLabel = el('span', { className: 'nr-label', id: 'nr-map-label', textContent: 'Map' });
+    const mapGroup = el('div', { className: 'nr-group' }, this.mapButtons);
+    mapGroup.setAttribute('role', 'group');
+    mapGroup.setAttribute('aria-labelledby', 'nr-map-label');
+
     this.startBtn = el('button', { className: 'nr-btn nr-primary', type: 'button', textContent: 'Mulai Balapan' });
     this.startBtn.addEventListener('click', () => onStart(this.laps));
     this.soundBtn = el('button', { className: 'nr-btn', type: 'button' });
@@ -124,7 +161,8 @@ export class Ui {
       el('div', { className: 'nr-panel' }, [
         el('h1', { textContent: 'NvanRacer' }),
         el('p', { textContent: 'Lawan 3 bot. Kejar lap tercepat.' }),
-        el('div', { className: 'nr-row' }, [el('span', { textContent: 'Lap terbaik (model ini)' }), this.bestText]),
+        el('div', { className: 'nr-row' }, [el('span', { textContent: 'Lap terbaik (map dan model ini)' }), this.bestText]),
+        el('div', {}, [mapLabel, mapGroup, this.mapBlurb]),
         el('div', {}, [modelLabel, modelGroup, this.blurb]),
         el('div', {}, [lapLabel, lapGroup]),
         this.startBtn,

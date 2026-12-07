@@ -1,29 +1,30 @@
 import * as THREE from 'three';
 
-// Titik kontrol (x, z). Trek tertutup, dihaluskan jadi kurva spline.
-const CONTROL_POINTS = [
-  [0, -120], [80, -110], [130, -40], [100, 30], [40, 50],
-  [30, 110], [-40, 140], [-110, 100], [-120, 20], [-80, -50], [-60, -100],
-];
-
-const SAMPLES = 400;
-const HALF_WIDTH = 9;     // setengah lebar jalan
+const SPACING = 2;        // jarak antar titik jalan (unit)
 const WALL_THICK = 0.8;
 const WALL_HEIGHT = 1.2;
 const CAR_MARGIN = 1.4;   // jarak aman mobil dari tembok
 
 export class Track {
-  constructor() {
+  // def = satu isi dari maps.js: { points, halfWidth, theme }
+  constructor(def) {
+    // garis start di titik kontrol ke-`start` (putar daftar supaya titik itu jadi nomor 0)
+    const k = def.start ?? 0;
+    const pts = def.points.slice(k).concat(def.points.slice(0, k));
     const curve = new THREE.CatmullRomCurve3(
-      CONTROL_POINTS.map(([x, z]) => new THREE.Vector3(x, 0, z)),
+      pts.map(([x, z]) => new THREE.Vector3(x, 0, z)),
       true,
       'centripetal'
     );
 
-    this.points = curve.getSpacedPoints(SAMPLES - 1); // jarak antar titik rata
+    this.def = def;
+    this.length = curve.getLength();
+    const samples = Math.round(this.length / SPACING);
+    this.points = curve.getSpacedPoints(samples - 1); // jarak antar titik rata
     this.points.pop(); // titik terakhir = titik pertama
     this.count = this.points.length;
-    this.halfWidth = HALF_WIDTH;
+    this.halfWidth = def.halfWidth;
+    this.colors = def.theme;
 
     this.tangents = [];
     this.lefts = [];
@@ -65,8 +66,8 @@ export class Track {
       const p = this.points[i];
       const l = this.lefts[i];
       positions.push(
-        p.x + l.x * HALF_WIDTH, 0.03, p.z + l.z * HALF_WIDTH,
-        p.x - l.x * HALF_WIDTH, 0.03, p.z - l.z * HALF_WIDTH
+        p.x + l.x * this.halfWidth, 0.03, p.z + l.z * this.halfWidth,
+        p.x - l.x * this.halfWidth, 0.03, p.z - l.z * this.halfWidth
       );
       const a = i * 2;
       const b = ((i + 1) % this.count) * 2;
@@ -77,14 +78,14 @@ export class Track {
     geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
     geo.setIndex(indices);
     geo.computeVertexNormals();
-    const mat = new THREE.MeshStandardMaterial({ color: 0x3a3d42, side: THREE.DoubleSide });
+    const mat = new THREE.MeshStandardMaterial({ color: this.colors.road, side: THREE.DoubleSide });
     return new THREE.Mesh(geo, mat);
   }
 
   buildStartLine() {
     const t = this.tangents[0];
     const line = new THREE.Mesh(
-      new THREE.BoxGeometry(HALF_WIDTH * 2, 0.05, 1.5),
+      new THREE.BoxGeometry(this.halfWidth * 2, 0.05, 1.5),
       new THREE.MeshStandardMaterial({ color: 0xffffff })
     );
     line.position.copy(this.points[0]).setY(0.06);
@@ -97,24 +98,24 @@ export class Track {
     const walls = [];
     const geo = new THREE.BoxGeometry(WALL_THICK, WALL_HEIGHT, 1);
     for (const side of [1, -1]) {
-      const mesh = new THREE.InstancedMesh(
-        geo,
-        new THREE.MeshStandardMaterial({ color: 0xffffff }),
-        this.count
-      );
+      // malam: tembok neon yang menyala sendiri
+      const wallMat = this.colors.neonWalls
+        ? new THREE.MeshBasicMaterial({ color: 0xffffff })
+        : new THREE.MeshStandardMaterial({ color: 0xffffff });
+      const mesh = new THREE.InstancedMesh(geo, wallMat, this.count);
       const m = new THREE.Matrix4();
       const q = new THREE.Quaternion();
       const pos = new THREE.Vector3();
       const scale = new THREE.Vector3();
       const up = new THREE.Vector3(0, 1, 0);
-      const red = new THREE.Color(0xd62828);
-      const white = new THREE.Color(0xf5f5f5);
+      const red = new THREE.Color(this.colors.wallA);
+      const white = new THREE.Color(this.colors.wallB);
 
       for (let i = 0; i < this.count; i++) {
         const p = this.points[i];
         const next = this.points[(i + 1) % this.count];
         const l = this.lefts[i];
-        const off = HALF_WIDTH + WALL_THICK / 2;
+        const off = this.halfWidth + WALL_THICK / 2;
         pos.set(p.x + l.x * off * side, WALL_HEIGHT / 2, p.z + l.z * off * side);
         const len = p.distanceTo(next) * 1.05; // sedikit tumpang tindih, tanpa celah
         scale.set(1, 1, len);
@@ -153,7 +154,7 @@ export class Track {
     const l = this.lefts[i];
 
     const offset = (pos.x - p.x) * l.x + (pos.z - p.z) * l.z;
-    const limit = HALF_WIDTH - CAR_MARGIN;
+    const limit = this.halfWidth - CAR_MARGIN;
     if (Math.abs(offset) <= limit) return false;
 
     // dorong balik ke batas

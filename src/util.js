@@ -1,0 +1,19 @@
+// Buang geometri, material, dan tekstur sebuah pohon objek (dipakai saat ganti map atau model).
+// Material dan tekstur sering dipakai bersama banyak mesh, jadi tiap benda dibuang sekali saja.
+export function disposeTree(root) {
+  const done = new Set();
+  const once = (thing) => {
+    if (!thing || done.has(thing)) return;
+    done.add(thing);
+    thing.dispose();
+  };
+  root.traverse((o) => {
+    once(o.geometry);
+    const mats = Array.isArray(o.material) ? o.material : o.material ? [o.material] : [];
+    for (const m of mats) {
+      once(m.map);
+      once(m.emissiveMap);
+      once(m);
+    }
+  });
+}
