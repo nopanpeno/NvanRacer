@@ -1,45 +1,74 @@
 import * as THREE from 'three';
 import { Car } from './car.js';
 import { Track } from './track.js';
+import { MAPS } from './maps.js';
+import { buildScenery } from './scenery.js';
+import { disposeTree } from './util.js';
 import { LapTimer, loadBest } from './lap.js';
 import { Hud } from './hud.js';
 import { Bot } from './bot.js';
 import { Progress, Race, placeOf, separate } from './race.js';
 import { readInput } from './input.js';
 import { Sound } from './audio.js';
-import { Ui, loadLaps, loadModel } from './ui.js';
+import { Ui, loadLaps, loadModel, loadMap } from './ui.js';
 import { TouchControls } from './touch.js';
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x87b8e8);
 scene.fog = new THREE.Fog(0x87b8e8, 60, 220);
 
-const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.1, 400);
+const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.1, 500);
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 document.body.appendChild(renderer.domElement);
 
-scene.add(new THREE.HemisphereLight(0xffffff, 0x445544, 1.3));
+const hemi = new THREE.HemisphereLight(0xffffff, 0x445544, 1.3);
 const sun = new THREE.DirectionalLight(0xffffff, 1.2);
-sun.position.set(30, 50, 20);
-scene.add(sun);
+scene.add(hemi, sun);
 
-// tanah + garis kotak biar terasa bergerak
-const ground = new THREE.Mesh(
-  new THREE.PlaneGeometry(1000, 1000),
-  new THREE.MeshStandardMaterial({ color: 0x3b6b3b })
-);
-ground.rotation.x = -Math.PI / 2;
-scene.add(ground);
+// ---- map: bentuk trek dan suasana. Ganti map = buang yang lama, bangun yang baru ----
+const bots = []; // diisi di bawah
+let selectedMap = loadMap();
+let track = null;
+let world = null;
+let skyGroup = null;
 
-const grid = new THREE.GridHelper(1000, 200, 0x2a4f2a, 0x2a4f2a);
-grid.position.y = 0.01;
-scene.add(grid);
+function loadWorld(id) {
+  if (world) {
+    scene.remove(world);
+    disposeTree(world);
+  }
+  if (skyGroup) {
+    scene.remove(skyGroup);
+    disposeTree(skyGroup);
+    skyGroup = null;
+  }
+  const def = MAPS[id];
+  const th = def.theme;
+  track = new Track(def);
+  const scenery = buildScenery(def, track);
+  world = new THREE.Group();
+  world.add(track.group, scenery.group);
+  scene.add(world);
+  skyGroup = scenery.sky;
+  if (skyGroup) scene.add(skyGroup);
 
-const track = new Track();
-scene.add(track.group);
+  scene.background.set(th.sky);
+  scene.fog.color.set(th.sky);
+  scene.fog.near = th.fogNear;
+  scene.fog.far = th.fogFar;
+  hemi.color.set(th.hemiSky);
+  hemi.groundColor.set(th.hemiGround);
+  hemi.intensity = th.hemiIntensity;
+  sun.color.set(th.sunColor);
+  sun.intensity = th.sunIntensity;
+  sun.position.set(...th.sunPos);
+
+  for (const bot of bots) bot.track = track;
+}
+loadWorld(selectedMap);
 
 // grid start: 4 slot, 2 baris. Pemain di baris belakang, kiri.
 const GRID = [
@@ -61,11 +90,11 @@ const car = new Car({ model: selectedModel });
 placeOnGrid(car, GRID[2]);
 scene.add(car.mesh);
 
-const bots = [
+bots.push(
   new Bot(track, { color: 0x2a9d8f, maxSpeed: 37, lane: -2 }),
   new Bot(track, { color: 0xf4a261, maxSpeed: 33, lane: 2, model: 'formula' }),
-  new Bot(track, { color: 0x8e6bd6, maxSpeed: 29, lane: 0 }),
-];
+  new Bot(track, { color: 0x8e6bd6, maxSpeed: 29, lane: 0 })
+);
 [GRID[0], GRID[1], GRID[3]].forEach((slot, i) => {
   placeOnGrid(bots[i].car, slot);
   scene.add(bots[i].car.mesh);
@@ -86,11 +115,11 @@ function resetRace() {
     placeOnGrid(c, [GRID[2], GRID[0], GRID[1], GRID[3]][i]);
     c.speed = 0;
   });
-  timer = new LapTimer(track.count, selectedModel);
+  timer = new LapTimer(track.count, selectedMap, selectedModel);
   progress = racers.map((r) => new Progress(track.count, track.nearest(r.mesh.position.x, r.mesh.position.z)));
   race = new Race(track.count, racers.length, totalLaps);
   raceLaps = [];
-  bestAtStart = loadBest(selectedModel);
+  bestAtStart = loadBest(selectedMap, selectedModel);
 }
 
 const sound = new Sound();
@@ -119,7 +148,7 @@ function toMenu() {
   touch.setVisible(false);
   resetRace();
   state = 'menu';
-  ui.showMenu(loadBest(selectedModel));
+  ui.showMenu(loadBest(selectedMap, selectedModel));
 }
 
 function finishRace(now) {
@@ -131,7 +160,7 @@ function finishRace(now) {
     total: racers.length,
     raceTime: race.finishTime[0],
     bestRaceLap: raceBest,
-    best: loadBest(selectedModel),
+    best: loadBest(selectedMap, selectedModel),
     newRecord: raceBest != null && (bestAtStart == null || raceBest < bestAtStart),
   });
   sound.fanfare();
@@ -144,6 +173,7 @@ function toggleSound() {
 const ui = new Ui({
   laps: totalLaps,
   model: selectedModel,
+  map: selectedMap,
   muted: sound.muted,
   touch: touch.enabled,
   onStart: startRace,
@@ -153,7 +183,13 @@ const ui = new Ui({
     selectedModel = id;
     car.setModel(id);
     resetRace();
-    ui.setBest(loadBest(id));
+    ui.setBest(loadBest(selectedMap, id));
+  },
+  onMapChange: (id) => {
+    selectedMap = id;
+    loadWorld(id);
+    resetRace();
+    ui.setBest(loadBest(id, selectedModel));
   },
   onToggleSound: toggleSound,
 });
@@ -162,7 +198,7 @@ window.addEventListener('keydown', (e) => {
 });
 
 resetRace();
-ui.showMenu(loadBest(selectedModel));
+ui.showMenu(loadBest(selectedMap, selectedModel));
 
 // ---- kamera ----
 const camOffset = new THREE.Vector3(0, 4, 9);
@@ -207,6 +243,7 @@ const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.05); // batasi biar tidak loncat saat tab lambat
   const now = performance.now();
+  if (skyGroup) skyGroup.position.copy(camera.position);
 
   if (state === 'menu') {
     menuCamera(now / 1000);

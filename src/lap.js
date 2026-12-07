@@ -1,5 +1,6 @@
-const LEGACY_KEY = 'nvanracer.bestLap'; // rekor lama = model Sport
-const keyFor = (model) => `nvanracer.bestLap.${model}`;
+// Rekor lap disimpan per map dan per model mobil.
+// Kunci lama tetap dibaca: 'nvanracer.bestLap' (Sport) dan 'nvanracer.bestLap.<model>' dulu hanya ada satu map (Sirkuit).
+const keyFor = (map, model) => `nvanracer.bestLap.${map}.${model}`;
 const CHECKPOINTS = 3; // titik periksa: 1/4, 1/2, 3/4 trek
 
 export function formatTime(sec) {
@@ -16,19 +17,19 @@ function readKey(key) {
   return Number.isFinite(v) && v > 0 ? v : null;
 }
 
-// rekor lap tercepat per model mobil
-export function loadBest(model = 'sport') {
+export function loadBest(map = 'sirkuit', model = 'sport') {
   try {
-    const v = readKey(keyFor(model));
-    return v ?? (model === 'sport' ? readKey(LEGACY_KEY) : null);
+    const v = readKey(keyFor(map, model));
+    if (v != null || map !== 'sirkuit') return v;
+    return readKey(`nvanracer.bestLap.${model}`) ?? (model === 'sport' ? readKey('nvanracer.bestLap') : null);
   } catch {
     return null;
   }
 }
 
-function saveBest(model, sec) {
+function saveBest(map, model, sec) {
   try {
-    localStorage.setItem(keyFor(model), String(sec));
+    localStorage.setItem(keyFor(map, model), String(sec));
   } catch {
     // localStorage mati (mode privat). Abaikan.
   }
@@ -38,15 +39,16 @@ function saveBest(model, sec) {
 // Lap sah hanya kalau semua titik periksa dilewati berurutan, jadi
 // tidak bisa curang dengan mundur atau putar balik di garis start.
 export class LapTimer {
-  constructor(pointCount, model = 'sport') {
+  constructor(pointCount, map = 'sirkuit', model = 'sport') {
     this.n = pointCount;
+    this.map = map;
     this.model = model;
     this.started = false;
     this.time = 0;       // jam balapan, detik
     this.lapStart = 0;
     this.lap = 1;
     this.lastLap = null;
-    this.best = loadBest(model);
+    this.best = loadBest(map, model);
     this.newBest = false; // true sesaat setelah rekor baru
     this.nextCp = 1;
     this.prevIdx = null;
@@ -88,7 +90,7 @@ export class LapTimer {
         this.newBest = this.best == null || t < this.best;
         if (this.newBest) {
           this.best = t;
-          saveBest(this.model, t);
+          saveBest(this.map, this.model, t);
         }
         this.lap++;
         event = 'lap';

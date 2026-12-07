@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { MODELS } from './models.js';
+import { disposeTree } from './util.js';
 
 // Fisika palsu: mobil geser maju sesuai arah, belok sesuai sudut.
 const MAX_REVERSE = 12;
@@ -20,13 +21,6 @@ function getShadowTexture() {
     shadowTexture = new THREE.CanvasTexture(c);
   }
   return shadowTexture;
-}
-
-function disposeTree(root) {
-  root.traverse((o) => {
-    if (o.geometry) o.geometry.dispose();
-    if (o.material) o.material.dispose();
-  });
 }
 
 export class Car {
