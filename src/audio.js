@@ -40,6 +40,15 @@ export class Sound {
     if (this.ctx.state === 'suspended') this.ctx.resume();
   }
 
+  // jeda dan lanjut: hentikan semua suara bersama jam audio
+  suspend() {
+    if (this.ctx && this.ctx.state === 'running') this.ctx.suspend();
+  }
+
+  resume() {
+    if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+  }
+
   toggleMute() {
     this.muted = !this.muted;
     try {
