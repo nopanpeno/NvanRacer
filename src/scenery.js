@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { gfx, makeCanvas, hex } from './util.js';
+import { RUNOFF } from './openings.js';
 
 // Suasana tiap map: tanah, pohon, batu, kaktus, gedung, lampu, langit.
 // Semua dibuat dari bentuk sederhana dan InstancedMesh (satu gambar per jenis benda).
@@ -30,6 +31,22 @@ function distToTrack(track, x, z, stopBelow = 0) {
   return Math.sqrt(best);
 }
 
+// titik (x, z) dengan jari-jari r jatuh di ruang kosong celah tembok (bahu jalan dan sekitarnya)?
+function inOpening(track, x, z, r) {
+  const reach = track.halfWidth + RUNOFF + r + 2;
+  for (const s of track.sections) {
+    for (let i = s.from; i <= s.to; i++) {
+      const p = track.points[i];
+      const l = track.lefts[i];
+      const dx = x - p.x;
+      const dz = z - p.z;
+      if (dx * dx + dz * dz > reach * reach) continue;
+      if ((dx * l.x + dz * l.z) * s.side > 0) return true; // hanya di sisi yang terbuka
+    }
+  }
+  return false;
+}
+
 function bounds(track, margin) {
   let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
   for (const p of track.points) {
@@ -53,6 +70,7 @@ function scatter(track, rand, count, { clear, radius = () => 0, margin = 110, av
     const need = edge + clear + r;
     const d = distToTrack(track, x, z, maxDist === Infinity ? need : 0);
     if (d < need || d > maxDist) continue;
+    if (inOpening(track, x, z, r)) continue; // celah tembok dibiarkan kosong
     if (placed.some((o) => (o.x - x) ** 2 + (o.z - z) ** 2 < (o.r + r + 2) ** 2)) continue;
     const spot = { x, z, r };
     placed.push(spot);
@@ -242,6 +260,7 @@ function city(group, track, rand, avoid) {
   for (let i = 0; i < track.count; i += 12) {
     const p = track.points[i], l = track.lefts[i];
     for (const side of [1, -1]) {
+      if (track.open[i] === side) continue; // celah tembok: tidak ada tiang lampu
       lamps.push({ x: p.x + l.x * off * side, z: p.z + l.z * off * side });
       pools.push({ x: p.x + l.x * (track.halfWidth - 3.5) * side, z: p.z + l.z * (track.halfWidth - 3.5) * side });
     }

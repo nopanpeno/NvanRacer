@@ -1,10 +1,15 @@
 import * as THREE from 'three';
 import { gfx, makeCanvas, hex } from './util.js';
+import { RUNOFF, findOpenSections } from './openings.js';
 
 const SPACING = 2;        // jarak antar titik jalan (unit)
 const WALL_THICK = 0.8;
 const WALL_HEIGHT = 1.2;
+const BERM_THICK = 0.6;   // pematang rendah di ujung luar bahu jalan
+const BERM_HEIGHT = 0.4;
 const CAR_MARGIN = 1.4;   // jarak aman mobil dari tembok
+const OFFROAD_DRAG = 1.5; // makin besar, makin cepat mobil melambat di bahu jalan
+const TAPER = 10;         // titik yang dipakai bahu untuk menyempit di tiap ujung celah
 const ROAD_TILE = 16;     // panjang satu ulangan tekstur jalan (unit)
 
 function texture(canvas, repeatX = 1, repeatY = 1, wrapX = THREE.ClampToEdgeWrapping) {
@@ -108,8 +113,28 @@ export class Track {
       this.lefts.push(new THREE.Vector3(t.z, 0, -t.x)); // kiri dari arah jalan
     }
 
+    // celah di tembok: open[i] = sisi yang terbuka di titik i (+1 kiri, -1 kanan, 0 tertutup)
+    this.sections = findOpenSections(this.points, this.tangents, this.halfWidth);
+    // openWidth[i] = lebar bahu di titik i. Menyempit miring di ujung celah, supaya mobil di bahu
+    // tidak loncat ke tembok.
+    this.open = new Int8Array(this.count);
+    this.openWidth = new Float32Array(this.count);
+    for (const s of this.sections) {
+      for (let i = s.from; i <= s.to; i++) {
+        this.open[i] = s.side;
+        const depth = Math.min(i - s.from, s.to - i) + 1;
+        this.openWidth[i] = RUNOFF * Math.min(1, depth / TAPER);
+      }
+    }
+
     this.group = new THREE.Group();
-    this.group.add(this.buildRoad(), this.buildStartLine(), this.buildGantry(), ...this.buildWalls());
+    this.group.add(
+      this.buildRoad(),
+      this.buildStartLine(),
+      this.buildGantry(),
+      ...this.buildShoulders(),
+      ...this.buildWalls()
+    );
   }
 
   // posisi dan arah mobil di garis start
@@ -214,42 +239,88 @@ export class Track {
     return group;
   }
 
-  // tembok: kotak-kotak kecil merah putih di kiri dan kanan
-  buildWalls() {
-    const walls = [];
-    const geo = new THREE.BoxGeometry(WALL_THICK, WALL_HEIGHT, 1);
-    for (const side of [1, -1]) {
-      // malam: tembok neon yang menyala sendiri
-      const wallMat = this.colors.neonWalls
-        ? new THREE.MeshBasicMaterial({ color: 0xffffff })
-        : new THREE.MeshStandardMaterial({ color: 0xffffff });
-      const mesh = new THREE.InstancedMesh(geo, wallMat, this.count);
-      const m = new THREE.Matrix4();
-      const q = new THREE.Quaternion();
-      const pos = new THREE.Vector3();
-      const scale = new THREE.Vector3();
-      const up = new THREE.Vector3(0, 1, 0);
-      const red = new THREE.Color(this.colors.wallA);
-      const white = new THREE.Color(this.colors.wallB);
-
-      for (let i = 0; i < this.count; i++) {
+  // bahu jalan di celah tembok: pita datar di luar tepi jalan
+  buildShoulders() {
+    const strips = [];
+    const mat = new THREE.MeshStandardMaterial({
+      color: this.colors.shoulder ?? 0x8a8a80,
+      roughness: 1,
+      side: THREE.DoubleSide,
+    });
+    for (const s of this.sections) {
+      const positions = [];
+      const indices = [];
+      for (let i = s.from; i <= s.to; i++) {
         const p = this.points[i];
-        const next = this.points[(i + 1) % this.count];
         const l = this.lefts[i];
-        const off = this.halfWidth + WALL_THICK / 2;
-        pos.set(p.x + l.x * off * side, WALL_HEIGHT / 2, p.z + l.z * off * side);
-        const len = p.distanceTo(next) * 1.05; // sedikit tumpang tindih, tanpa celah
-        scale.set(1, 1, len);
-        q.setFromAxisAngle(up, Math.atan2(this.tangents[i].x, this.tangents[i].z));
-        m.compose(pos, q, scale);
-        mesh.setMatrixAt(i, m);
-        mesh.setColorAt(i, Math.floor(i / 4) % 2 ? red : white);
+        const a = this.halfWidth * s.side;
+        const b = (this.halfWidth + this.openWidth[i]) * s.side;
+        positions.push(p.x + l.x * a, 0.02, p.z + l.z * a, p.x + l.x * b, 0.02, p.z + l.z * b);
+        if (i < s.to) {
+          const k = (i - s.from) * 2;
+          indices.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
+        }
       }
-      mesh.instanceMatrix.needsUpdate = true;
-      mesh.instanceColor.needsUpdate = true;
-      walls.push(mesh);
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geo.setIndex(indices);
+      geo.computeVertexNormals();
+      strips.push(new THREE.Mesh(geo, mat));
     }
-    return walls;
+    return strips;
+  }
+
+  // tembok: kotak-kotak kecil merah putih di kiri dan kanan.
+  // Di celah, tembok diganti pematang rendah di ujung luar bahu jalan.
+  buildWalls() {
+    const out = [];
+    const wallGeo = new THREE.BoxGeometry(WALL_THICK, WALL_HEIGHT, 1);
+    const bermGeo = new THREE.BoxGeometry(BERM_THICK, BERM_HEIGHT, 1);
+    for (const side of [1, -1]) {
+      const walls = [];
+      const berms = [];
+      for (let i = 0; i < this.count; i++) (this.open[i] === side ? berms : walls).push(i);
+      // malam: tembok neon yang menyala sendiri
+      const material = () =>
+        this.colors.neonWalls
+          ? new THREE.MeshBasicMaterial({ color: 0xffffff })
+          : new THREE.MeshStandardMaterial({ color: 0xffffff });
+      out.push(
+        this.wallRow(walls, side, wallGeo, material(), () => this.halfWidth + WALL_THICK / 2, WALL_HEIGHT),
+        this.wallRow(berms, side, bermGeo, material(), (i) => this.halfWidth + this.openWidth[i] + BERM_THICK / 2, BERM_HEIGHT)
+      );
+    }
+    return out.filter(Boolean);
+  }
+
+  // satu baris kotak di sisi jalan, untuk titik-titik di `list`. offAt(i) = jarak dari tengah jalan.
+  wallRow(list, side, geo, material, offAt, height) {
+    if (!list.length) return null;
+    const mesh = new THREE.InstancedMesh(geo, material, list.length);
+    const m = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    const pos = new THREE.Vector3();
+    const scale = new THREE.Vector3();
+    const up = new THREE.Vector3(0, 1, 0);
+    const red = new THREE.Color(this.colors.wallA);
+    const white = new THREE.Color(this.colors.wallB);
+
+    list.forEach((i, k) => {
+      const p = this.points[i];
+      const next = this.points[(i + 1) % this.count];
+      const l = this.lefts[i];
+      const off = offAt(i);
+      pos.set(p.x + l.x * off * side, height / 2, p.z + l.z * off * side);
+      const len = p.distanceTo(next) * 1.05; // sedikit tumpang tindih, tanpa celah
+      scale.set(1, 1, len);
+      q.setFromAxisAngle(up, Math.atan2(this.tangents[i].x, this.tangents[i].z));
+      m.compose(pos, q, scale);
+      mesh.setMatrixAt(k, m);
+      mesh.setColorAt(k, Math.floor(i / 4) % 2 ? red : white);
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.instanceColor.needsUpdate = true;
+    return mesh;
   }
 
   // titik jalan terdekat dari posisi (x, z)
@@ -275,7 +346,10 @@ export class Track {
     const l = this.lefts[i];
 
     const offset = (pos.x - p.x) * l.x + (pos.z - p.z) * l.z;
-    const limit = this.halfWidth - CAR_MARGIN;
+    // di celah tembok, sisi yang terbuka punya bahu jalan: boleh keluar tapi melambat
+    const open = this.open[i] !== 0 && this.open[i] === Math.sign(offset);
+    if (open && Math.abs(offset) > this.halfWidth - 0.5) car.speed *= Math.exp(-OFFROAD_DRAG * dt);
+    const limit = (open ? this.halfWidth + this.openWidth[i] : this.halfWidth) - CAR_MARGIN;
     if (Math.abs(offset) <= limit) return false;
 
     // dorong balik ke batas
