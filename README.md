@@ -13,6 +13,7 @@ Game balap 3D di browser. Lawan 3 bot, kejar lap tercepat, dan pecahkan rekormu 
 ## Fitur
 
 - 3 map dengan bentuk trek dan suasana yang beda
+- Tembok punya celah di bagian lurus: bahu jalan lebar tempat mobil boleh keluar, tapi melambat
 - 2 model mobil dengan cara kendali yang beda
 - Balapan lawan 3 bot, pilih 1, 3, atau 5 lap
 - Hitung mundur, posisi balapan langsung, dan layar hasil
@@ -82,6 +83,7 @@ src/
   main.js      alur permainan: menu, hitung mundur, balapan, jeda, hasil
   maps.js      data map: bentuk trek, lebar jalan, warna, suasana
   track.js     membangun jalan, tembok, garis start, gerbang. Menjaga mobil tetap di jalan
+  openings.js  memilih celah tembok otomatis dari bentuk trek
   scenery.js   hiasan tiap map: tanah, pohon, kaktus, gedung, tribun, langit
   models.js    bentuk dan cara kendali tiap model mobil
   car.js       gerak mobil, putaran roda, kemiringan badan
@@ -104,6 +106,8 @@ docs/          tangkapan layar untuk README
 - Dua bagian jalan yang berjauhan di sepanjang trek harus berjarak sedikitnya `2 x (halfWidth + 1) + 4` unit.
 - Tikungan paling tajam punya radius sedikitnya `halfWidth + 4`.
 - `start` memilih titik kontrol untuk garis start. Pilih yang ada di bagian lurus supaya empat mobil muat di grid.
+
+Celah tembok dipilih otomatis di bagian lurus yang lega. Warna bahu jalan diatur lewat `theme.shoulder`.
 
 Suasana baru (misalnya salju) ditambah sebagai fungsi di `src/scenery.js`.
 

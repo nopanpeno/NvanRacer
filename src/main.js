@@ -92,9 +92,9 @@ placeOnGrid(car, GRID[2]);
 scene.add(car.mesh);
 
 bots.push(
-  new Bot(track, { color: 0x2a9d8f, maxSpeed: 41, lane: -2 }),
-  new Bot(track, { color: 0xf4a261, maxSpeed: 38, lane: 2, model: 'formula' }),
-  new Bot(track, { color: 0x8e6bd6, maxSpeed: 35, lane: 0 })
+  new Bot(track, { color: 0x2a9d8f, maxSpeed: 44, lane: -2 }),
+  new Bot(track, { color: 0xf4a261, maxSpeed: 41, lane: 2, model: 'formula' }),
+  new Bot(track, { color: 0x8e6bd6, maxSpeed: 38, lane: 0 })
 );
 [GRID[0], GRID[1], GRID[3]].forEach((slot, i) => {
   placeOnGrid(bots[i].car, slot);
