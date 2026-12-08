@@ -10,7 +10,14 @@ const DARK = () => mat(0x15181b, { roughness: 0.8 });
 const CHROME = () => mat(0xd5dbe0, { roughness: 0.3, metalness: 0.4 });
 const TIRE = () => mat(0x0c0c0d, { roughness: 0.95 });
 const HEADLIGHT = () => mat(0xfff2c2, { emissive: 0xffe9a0, emissiveIntensity: 1.2 });
-const TAILLIGHT = () => mat(0x8a0000, { emissive: 0xff1a1a, emissiveIntensity: 1.1 });
+// lampu belakang: redup biasa, terang saat rem (diatur car.js lewat `brakeLights`)
+export const TAIL_IDLE = 0.35;
+export const TAIL_BRAKE = 3.2;
+const TAILLIGHT = (list) => {
+  const m = mat(0x8a0000, { emissive: 0xff1a1a, emissiveIntensity: TAIL_IDLE });
+  list.push(m);
+  return m;
+};
 const paintOf = (color) => mat(color, { roughness: 0.32, metalness: 0.25 });
 
 function box(w, h, d, material, x, y, z) {
@@ -51,6 +58,7 @@ function buildSport(color) {
   const paint = paintOf(color);
   const dark = DARK();
   const glass = GLASS();
+  const brakeLights = [];
 
   // badan bawah dan kabin
   group.add(
@@ -66,7 +74,7 @@ function buildSport(color) {
   // lampu depan dan belakang
   for (const s of [-1, 1]) {
     group.add(box(0.42, 0.14, 0.07, HEADLIGHT(), 0.6 * s, 0.52, -1.84));
-    group.add(box(0.46, 0.13, 0.06, TAILLIGHT(), 0.6 * s, 0.62, 1.81));
+    group.add(box(0.46, 0.13, 0.06, TAILLIGHT(brakeLights), 0.6 * s, 0.62, 1.81));
   }
   group.add(box(1.3, 0.14, 0.07, dark, 0, 0.36, -1.86)); // gril bawah
   group.add(box(1.6, 0.12, 0.08, dark, 0, 0.34, 1.82)); // bumper belakang
@@ -94,7 +102,7 @@ function buildSport(color) {
     wheel(spec, 0.93, 0.37, 1.15, false),
   ];
   wheels.forEach((w) => group.add(w.pivot));
-  return { group, wheels };
+  return { group, wheels, brakeLights };
 }
 
 // ---------------- FORMULA: roda terbuka, sayap depan dan belakang ----------------
@@ -103,6 +111,7 @@ function buildFormula(color) {
   const paint = paintOf(color);
   const dark = DARK();
   const white = mat(0xf2f2f2);
+  const brakeLights = [];
 
   // badan utama dengan hidung runcing
   group.add(
@@ -137,7 +146,9 @@ function buildFormula(color) {
   group.add(box(1.5, 0.05, 0.3, paint, 0, 0.98, 1.85));
   group.add(box(0.1, 0.6, 0.12, dark, 0, 0.9, 1.55));
   for (const s of [-1, 1]) group.add(box(0.05, 0.55, 0.62, paint, 0.85 * s, 1.0, 1.75));
-  group.add(box(0.3, 0.1, 0.06, TAILLIGHT(), 0, 0.5, 1.68));
+  group.add(box(0.3, 0.1, 0.06, TAILLIGHT(brakeLights), 0, 0.5, 1.68));
+  // lampu rem kedua di sayap belakang, supaya kelihatan dari kamera di belakang
+  group.add(box(0.9, 0.06, 0.05, TAILLIGHT(brakeLights), 0, 1.12, 1.99));
 
   // roda terbuka + lengan suspensi
   const front = { r: 0.4, w: 0.38, rim: 0xe6c200 };
@@ -153,7 +164,7 @@ function buildFormula(color) {
     group.add(box(0.7, 0.04, 0.05, dark, 0.7 * s, 0.42, -1.35));
     group.add(box(0.7, 0.04, 0.05, dark, 0.7 * s, 0.48, 1.2));
   }
-  return { group, wheels };
+  return { group, wheels, brakeLights };
 }
 
 export const MODELS = {

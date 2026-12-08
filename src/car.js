@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { MODELS } from './models.js';
+import { MODELS, TAIL_IDLE, TAIL_BRAKE } from './models.js';
 import { disposeTree } from './util.js';
 
 // Fisika palsu: mobil geser maju sesuai arah, belok sesuai sudut.
@@ -25,9 +25,14 @@ function getShadowTexture() {
 
 export class Car {
   // handling dan maxSpeed bisa dipaksa dari luar (dipakai bot). Kalau tidak, ikut model.
-  constructor({ color = 0xe63946, model = 'sport', maxSpeed, handling } = {}) {
+  // gasRamp = berapa cepat gas naik dari 0 ke penuh, per detik (2 = setengah detik).
+  // Kosong = gas langsung penuh (bot).
+  constructor({ color = 0xe63946, model = 'sport', maxSpeed, handling, gasRamp = null } = {}) {
     this.color = color;
     this.fixed = { maxSpeed, handling };
+    this.gasRamp = gasRamp;
+    this.gas = 0;       // gas yang sedang dipakai, 0..1
+    this.braking = false;
     this.speed = 0;
     this.heading = 0; // 0 = menghadap -Z
     this.steerVis = 0;
@@ -58,6 +63,8 @@ export class Car {
     const built = def.build(this.color);
     this.body = built.group;
     this.wheels = built.wheels;
+    this.brakeLights = built.brakeLights;
+    this.braking = false;
     this.mesh.add(this.body);
     this.handling = this.fixed.handling ?? def.handling;
     this.maxSpeed = this.fixed.maxSpeed ?? this.handling.maxSpeed;
@@ -67,9 +74,16 @@ export class Car {
     const h = this.handling;
     const prevSpeed = this.speed;
 
+    // gas naik pelan sampai penuh, lepas gas langsung nol
+    if (input.throttle > 0) {
+      this.gas = this.gasRamp ? Math.min(1, this.gas + this.gasRamp * dt) : 1;
+    } else {
+      this.gas = 0;
+    }
+
     // gas dan rem
     if (input.throttle > 0) {
-      this.speed += h.accel * dt;
+      this.speed += h.accel * this.gas * dt;
     } else if (input.throttle < 0) {
       // tekan mundur: rem dulu kalau masih maju
       this.speed -= (this.speed > 0 ? h.brake : h.accel) * dt;
@@ -85,6 +99,9 @@ export class Car {
 
     this.speed = THREE.MathUtils.clamp(this.speed, -MAX_REVERSE, this.maxSpeed);
 
+    // lampu rem nyala saat rem atau saat tekan mundur sambil masih maju
+    this.setBraking(!!input.brake || (input.throttle < 0 && prevSpeed > 0.5));
+
     // belok: makin pelan, makin kecil belokan. Mundur belok terbalik.
     const speedFactor = Math.min(Math.abs(this.speed) / 8, 1);
     const dir = this.speed >= 0 ? 1 : -1;
@@ -96,6 +113,12 @@ export class Car {
     this.mesh.rotation.y = this.heading;
 
     this.animate(dt, input, speedFactor, dt > 0 ? (this.speed - prevSpeed) / dt : 0);
+  }
+
+  setBraking(on) {
+    if (on === this.braking) return;
+    this.braking = on;
+    for (const m of this.brakeLights) m.emissiveIntensity = on ? TAIL_BRAKE : TAIL_IDLE;
   }
 
   // gerak tampilan saja: roda berputar dan belok, badan miring
