@@ -13,6 +13,7 @@ Game balap 3D di browser. Lawan 3 bot, kejar lap tercepat, dan pecahkan rekormu 
 ## Fitur
 
 - 3 map dengan bentuk trek dan suasana yang beda
+- Sirkuit punya rumput potong bergaris, pohon pinus dan bulat, semak, bunga, kolam, dan tumpukan ban di tikungan tajam
 - Tembok punya celah di bagian lurus: bahu jalan lebar tempat mobil boleh keluar, tapi melambat
 - 2 model mobil dengan cara kendali yang beda
 - Balapan lawan 3 bot, pilih 1, 3, atau 5 lap

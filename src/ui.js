@@ -81,7 +81,7 @@ const CSS = `
 .nr-btn.nr-primary:hover{background:#f04c58}
 .nr-group .nr-btn{flex:1}
 .nr-panel p.nr-good{color:#7CFC8A;font-weight:700}
-.nr-pausebtn{position:fixed;right:16px;top:60px;width:48px;height:48px;border-radius:50%;z-index:6;
+.nr-pausebtn{position:fixed;right:16px;top:calc(var(--nr-map, 150px) + 68px);width:48px;height:48px;border-radius:50%;z-index:6;
   border:2px solid rgba(255,255,255,.65);background:rgba(16,20,24,.55);display:flex;gap:5px;align-items:center;
   justify-content:center;padding:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .nr-pausebtn[hidden]{display:none}
