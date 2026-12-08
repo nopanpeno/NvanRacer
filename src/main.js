@@ -87,7 +87,7 @@ function placeOnGrid(car, slot) {
 }
 
 let selectedModel = loadModel();
-const car = new Car({ model: selectedModel });
+const car = new Car({ model: selectedModel, gasRamp: 2.2 }); // gas naik pelan, tidak langsung penuh
 placeOnGrid(car, GRID[2]);
 scene.add(car.mesh);
 
@@ -125,6 +125,7 @@ function resetRace() {
 
 const sound = new Sound();
 const hud = new Hud();
+hud.setTrack(track);
 hud.setVisible(false);
 const touch = new TouchControls();
 
@@ -220,6 +221,7 @@ const ui = new Ui({
   onMapChange: (id) => {
     selectedMap = id;
     loadWorld(id);
+    hud.setTrack(track);
     resetRace();
     ui.setBest(loadBest(id, selectedModel));
   },
@@ -348,5 +350,6 @@ renderer.setAnimationLoop(() => {
     race.lapOf(progress[0]),
     totalLaps
   );
+  hud.updateMap(racers);
   renderer.render(scene, camera);
 });
