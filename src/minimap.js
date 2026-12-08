@@ -1,16 +1,18 @@
 // Peta kecil di pojok kanan atas: bentuk trek + titik tiap mobil.
 // Trek digambar sekali per map (kanvas cadangan). Tiap frame cuma titik mobil.
-const SIZE = 150;   // sisi peta, piksel CSS
+const SIZE = 150;   // sisi peta paling besar, piksel CSS (layar pendek: lebih kecil, lihat --nr-map)
 const PAD = 12;     // ruang kosong di tepi
 
 export class Minimap {
   constructor() {
+    // ukuran peta dibagi ke speed dan tombol jeda lewat variabel CSS, supaya tumpukan di kanan atas tidak numpuk
+    document.documentElement.style.setProperty('--nr-map', `min(${SIZE}px, 28vh)`);
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     this.dpr = dpr;
     this.canvas = document.createElement('canvas');
     this.canvas.width = this.canvas.height = Math.round(SIZE * dpr);
     this.canvas.style.cssText =
-      `position:fixed;right:16px;top:116px;width:${SIZE}px;height:${SIZE}px;` +
+      'position:fixed;right:16px;top:16px;width:var(--nr-map);height:var(--nr-map);' +
       'border-radius:12px;background:rgba(10,14,20,0.55);border:1px solid rgba(255,255,255,0.18);' +
       'pointer-events:none;z-index:4;';
     document.body.appendChild(this.canvas);

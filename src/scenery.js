@@ -120,13 +120,155 @@ const colors = (list) => list.map((c) => new THREE.Color(c));
 // ---------------- tiap tema ----------------
 
 function trees(group, track, rand, avoid) {
-  const spots = scatter(track, rand, 170, { clear: 5, radius: () => 1.6, avoid });
-  const pl = spots.map((o) => ({ x: o.x, z: o.z, s: 0.8 + rand() * 0.9, rot: rand() * 6.28, tint: rand() }));
+  const taken = [...avoid]; // tiap kelompok menghindari kelompok sebelumnya
+  const place = (count, opts) => {
+    const spots = scatter(track, rand, count, { ...opts, avoid: taken });
+    taken.push(...spots);
+    return spots;
+  };
+
+  // pinus
+  const pines = place(110, { clear: 5, radius: () => 1.6 }).map((o) => ({
+    x: o.x, z: o.z, s: 0.8 + rand() * 0.9, rot: rand() * 6.28, tint: rand(),
+  }));
   instance(group, [
     { geo: new THREE.CylinderGeometry(0.25, 0.35, 1.6, 6), mat: std(0x6b4a2b), local: local(0, 0.8, 0) },
     { geo: new THREE.ConeGeometry(1.8, 3.2, 7), mat: std(0xffffff), local: local(0, 3.0, 0), palette: colors([0x2f6b34, 0x377a3a, 0x285c2e]) },
     { geo: new THREE.ConeGeometry(1.4, 2.6, 7), mat: std(0xffffff), local: local(0, 4.7, 0), palette: colors([0x38803c, 0x2f6b34, 0x41914a]) },
-  ], pl);
+  ], pines);
+
+  // pohon bulat: batang pendek, tajuk dua gumpal
+  const oaks = place(60, { clear: 5, radius: () => 2.4 }).map((o) => ({
+    x: o.x, z: o.z, s: 0.8 + rand() * 0.7, rot: rand() * 6.28, tint: rand(),
+  }));
+  instance(group, [
+    { geo: new THREE.CylinderGeometry(0.28, 0.4, 2.2, 6), mat: std(0x5e4127), local: local(0, 1.1, 0) },
+    { geo: new THREE.IcosahedronGeometry(2.1, 1), mat: std(0xffffff), local: local(0, 3.6, 0, 0, 0, 0, 1, 0.85, 1), palette: colors([0x4c9a45, 0x5aa84e, 0x429040, 0x6bb55a]) },
+    { geo: new THREE.IcosahedronGeometry(1.5, 1), mat: std(0xffffff), local: local(0.9, 4.5, 0.5), palette: colors([0x5aa84e, 0x6bb55a, 0x4c9a45]) },
+  ], oaks);
+
+  // semak
+  const bushes = place(140, { clear: 2.5, radius: () => 0.9 }).map((o) => ({
+    x: o.x, z: o.z, s: 0.7 + rand() * 0.9, rot: rand() * 6.28, tint: rand(),
+  }));
+  instance(group, [
+    { geo: new THREE.IcosahedronGeometry(0.9, 0), mat: std(0xffffff), local: local(0, 0.5, 0, 0, 0, 0, 1, 0.75, 1), palette: colors([0x3f8a3c, 0x4c9a45, 0x35763a]) },
+  ], bushes);
+
+  // bunga: gerombolan titik warna di rumput
+  const flowers = [];
+  for (const c of place(46, { clear: 3, radius: () => 1.6 })) {
+    const k = Math.floor(rand() * 4) / 4; // satu warna tiap gerombol
+    for (let j = 0; j < 7; j++) {
+      const a = rand() * 6.28, d = rand() * 1.6;
+      flowers.push({ x: c.x + Math.cos(a) * d, z: c.z + Math.sin(a) * d, s: 0.8 + rand() * 0.5, tint: k + 0.01 });
+    }
+  }
+  instance(group, [
+    { geo: new THREE.IcosahedronGeometry(0.2, 0), mat: std(0xffffff, { flatShading: true }), local: local(0, 0.22, 0), palette: colors([0xffffff, 0xffd23f, 0xff6b9a, 0xb28cff]) },
+  ], flowers);
+}
+
+// kolam kecil: air datar dengan tepi pasir
+function ponds(group, track, rand, avoid) {
+  const spots = scatter(track, rand, 3, { clear: 10, radius: () => 11 + rand() * 8, margin: 140, avoid });
+  const water = new THREE.MeshStandardMaterial({ color: 0x3f93c9, roughness: 0.12, metalness: 0.25 });
+  const sand = std(0xc2b280);
+  for (const o of spots) {
+    const squash = 0.65 + rand() * 0.25;
+    const rot = rand() * Math.PI;
+    const rim = new THREE.Mesh(new THREE.CylinderGeometry(o.r * 1.12, o.r * 1.12, 0.06, 28), sand);
+    const pond = new THREE.Mesh(new THREE.CylinderGeometry(o.r, o.r, 0.16, 28), water);
+    for (const m of [rim, pond]) {
+      m.position.set(o.x, m === rim ? 0.03 : 0.08, o.z);
+      m.scale.set(1, 1, squash);
+      m.rotation.y = rot;
+      group.add(m);
+    }
+  }
+  return spots;
+}
+
+// rumput potong bergaris di sisi trek: terasa lebih cepat saat melaju. Pinggir luarnya memudar.
+function verge(group, track, th) {
+  const W = 64, H = 64;
+  const c = makeCanvas(W, H);
+  const g = c.getContext('2d');
+  g.fillStyle = hex(th.verge[0]);
+  g.fillRect(0, 0, W, H / 2);
+  g.fillStyle = hex(th.verge[1]);
+  g.fillRect(0, H / 2, W, H / 2);
+  g.globalCompositeOperation = 'destination-in';
+  const fade = g.createLinearGradient(0, 0, W, 0);
+  fade.addColorStop(0, 'rgba(0,0,0,1)');
+  fade.addColorStop(0.55, 'rgba(0,0,0,0.9)');
+  fade.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = fade;
+  g.fillRect(0, 0, W, H);
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = gfx.anisotropy;
+  const mat = new THREE.MeshStandardMaterial({
+    map: tex, transparent: true, depthWrite: false, roughness: 1, side: THREE.DoubleSide,
+    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+  });
+
+  const STRIPE = 6;       // lebar satu garis, unit
+  const WIDTH = 7;        // lebar pita rumput potong
+  const n = track.count;
+  for (const side of [1, -1]) {
+    const pos = [];
+    const uv = [];
+    const idx = [];
+    let dist = 0;
+    for (let i = 0; i <= n; i++) {
+      const p = track.points[i % n];
+      const l = track.lefts[i % n];
+      if (i > 0) dist += p.distanceTo(track.points[(i - 1) % n]);
+      // mulai dari luar tembok, atau luar bahu jalan kalau di celah
+      const open = track.open[i % n] === side;
+      const inner = track.halfWidth + (open ? track.openWidth[i % n] + 0.9 : 1);
+      const outer = track.halfWidth + RUNOFF + 0.9 + WIDTH;
+      pos.push(p.x + l.x * inner * side, 0.015, p.z + l.z * inner * side, p.x + l.x * outer * side, 0.015, p.z + l.z * outer * side);
+      uv.push(0, dist / (STRIPE * 2), 1, dist / (STRIPE * 2));
+      if (i < n) {
+        const a = i * 2;
+        idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    group.add(new THREE.Mesh(geo, mat));
+  }
+}
+
+// tumpukan ban di sisi luar tikungan tajam
+function tireStacks(group, track) {
+  const n = track.count;
+  const spots = [];
+  for (let i = 20; i < n - 20; i += 3) {
+    const t0 = track.tangents[i];
+    const t1 = track.tangents[(i + 20) % n];
+    const turn = Math.acos(Math.max(-1, Math.min(1, t0.x * t1.x + t0.z * t1.z)));
+    if (turn < 0.5) continue;
+    const l = track.lefts[i];
+    const side = t1.x * l.x + t1.z * l.z > 0 ? -1 : 1; // sisi luar tikungan
+    if (track.open[i] === side) continue;
+    const p = track.points[i];
+    const off = track.halfWidth + 1.7;
+    spots.push({ x: p.x + l.x * off * side, z: p.z + l.z * off * side });
+  }
+  const tire = (y, color) => ({
+    geo: new THREE.CylinderGeometry(0.55, 0.55, 0.42, 12),
+    mat: std(color, { flatShading: false, roughness: 0.8 }),
+    local: local(0, y, 0),
+  });
+  instance(group, [tire(0.21, 0x16181b), tire(0.63, 0xf2f2f2), tire(1.05, 0x16181b)], spots);
 }
 
 function desert(group, track, rand, avoid) {
@@ -281,7 +423,7 @@ function city(group, track, rand, avoid) {
 // ---------------- hiasan umum ----------------
 
 // tanah berbintik: bercak terang dan gelap yang menyambung, supaya terasa bergerak saat melaju
-function groundTexture(color, rand) {
+function groundTexture(color, rand, grass = false) {
   const S = 256;
   const c = makeCanvas(S, S);
   const g = c.getContext('2d');
@@ -303,6 +445,18 @@ function groundTexture(color, rand) {
   for (let i = 0; i < 700; i++) {
     g.fillStyle = rand() < 0.5 ? 'rgba(255,255,255,0.07)' : 'rgba(0,0,0,0.1)';
     g.fillRect(rand() * S, rand() * S, 1.5, 1.5);
+  }
+  if (grass) {
+    // helai rumput: goresan pendek terang dan gelap
+    g.lineWidth = 1;
+    for (let i = 0; i < 2600; i++) {
+      const x = rand() * S, y = rand() * S, h = 3 + rand() * 5;
+      g.strokeStyle = rand() < 0.5 ? 'rgba(170,230,130,0.2)' : 'rgba(10,40,10,0.14)';
+      g.beginPath();
+      g.moveTo(x, y);
+      g.lineTo(x + (rand() - 0.5) * 3, y - h);
+      g.stroke();
+    }
   }
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
@@ -460,7 +614,7 @@ export function buildScenery(def, track) {
 
   const ground = new THREE.Mesh(
     new THREE.PlaneGeometry(1400, 1400),
-    new THREE.MeshStandardMaterial({ map: groundTexture(th.ground, rand), roughness: 1 })
+    new THREE.MeshStandardMaterial({ map: groundTexture(th.ground, rand, th.grass), roughness: 1 })
   );
   ground.rotation.x = -Math.PI / 2;
   group.add(ground);
@@ -475,7 +629,10 @@ export function buildScenery(def, track) {
   const avoid = [grandstand(group, track, rand)];
   if (def.scenery === 'trees') {
     avoid.push(...hills(group, track, rand, th.hills, { count: 16, rMin: 45, rMax: 95, hMin: 14, hMax: 36 }));
+    avoid.push(...ponds(group, track, rand, avoid));
     trees(group, track, rand, avoid);
+    verge(group, track, th);
+    tireStacks(group, track);
   }
   if (def.scenery === 'desert') {
     avoid.push(...hills(group, track, rand, th.hills, { count: 14, rMin: 40, rMax: 85, hMin: 8, hMax: 18 }));

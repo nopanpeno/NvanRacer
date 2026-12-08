@@ -15,7 +15,8 @@ export const MAPS = {
       sky: 0x87b8e8, skyTop: 0x3d78cc, fogNear: 60, fogFar: 220,
       hemiSky: 0xffffff, hemiGround: 0x445544, hemiIntensity: 1.3,
       sunColor: 0xffffff, sunIntensity: 1.2, sunPos: [30, 50, 20],
-      ground: 0x3b6b3b, grid: null, shoulder: 0x9a9582,
+      ground: 0x437a43, grid: null, shoulder: 0x9a9582,
+      grass: true, verge: [0x58a050, 0x4b9145], // rumput potong bergaris di sisi trek
       road: 0x3a3d42, lineColor: 0xf2f2f2,
       hills: [0x3d7a3f, 0x356b37, 0x468a48], clouds: 11,
       wallA: 0xd62828, wallB: 0xf5f5f5,
