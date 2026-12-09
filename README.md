@@ -13,6 +13,7 @@ Game balap 3D di browser. Lawan 3 bot, kejar lap tercepat, dan pecahkan rekormu 
 ## Fitur
 
 - 3 map dengan bentuk trek dan suasana yang beda
+- 3 mode: Balapan (lawan 3 bot), Time Trial (sendirian, ada ghost lap tercepat), Duel (satu lawan satu, lawan Mudah/Sedang/Sulit)
 - Sirkuit punya rumput potong bergaris, pohon pinus dan bulat, semak, bunga, kolam, dan tumpukan ban di tikungan tajam
 - Tembok punya celah di bagian lurus: bahu jalan lebar tempat mobil boleh keluar, tapi melambat
 - 2 model mobil dengan cara kendali yang beda
@@ -85,6 +86,8 @@ src/
   maps.js      data map: bentuk trek, lebar jalan, warna, suasana
   track.js     membangun jalan, tembok, garis start, gerbang. Menjaga mobil tetap di jalan
   openings.js  memilih celah tembok otomatis dari bentuk trek
+  modes.js     daftar mode dan tingkat lawan Duel
+  ghost.js     rekam dan putar ulang lap tercepat (Time Trial)
   scenery.js   hiasan tiap map: tanah, pohon, kaktus, gedung, tribun, langit
   models.js    bentuk dan cara kendali tiap model mobil
   car.js       gerak mobil, putaran roda, kemiringan badan

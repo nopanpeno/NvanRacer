@@ -36,7 +36,8 @@ export class Hud {
     this.map.update(racers);
   }
 
-  update(speedKmh, timer, nowMs, place, total, lap, totalLaps) {
+  // mode 'timetrial': tanpa posisi, ada waktu ghost (ghostTime, atau null kalau belum ada)
+  update(speedKmh, timer, nowMs, place, total, lap, totalLaps, mode = 'balapan', ghostTime = null) {
     this.speed.textContent = `${speedKmh} km/j`;
 
     if (timer.newBest) {
@@ -47,11 +48,12 @@ export class Hud {
 
     this.laps.innerHTML = '';
     const rows = [
-      [`POSISI ${place}/${total}`, ''],
+      ...(mode === 'timetrial' ? [] : [[`POSISI ${place}/${total}`, '']]),
       [`LAP ${lap}/${totalLaps}`, ''],
       ['Waktu', formatTime(timer.current)],
       ['Terakhir', formatTime(timer.lastLap)],
       ['Terbaik', formatTime(timer.best) + (flash ? '  REKOR BARU!' : '')],
+      ...(mode === 'timetrial' ? [['Ghost', formatTime(ghostTime)]] : []),
     ];
     for (const [label, value] of rows) {
       const row = document.createElement('div');

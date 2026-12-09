@@ -1,10 +1,13 @@
 import { formatTime } from './lap.js';
 import { MODELS, MODEL_IDS } from './models.js';
 import { MAPS, MAP_IDS } from './maps.js';
+import { MODES, MODE_IDS, DUEL_LEVELS, DUEL_IDS } from './modes.js';
 
 const LAPS_KEY = 'nvanracer.laps';
 const MODEL_KEY = 'nvanracer.model';
 const MAP_KEY = 'nvanracer.map';
+const MODE_KEY = 'nvanracer.mode';
+const DUEL_KEY = 'nvanracer.duel';
 export const LAP_CHOICES = [1, 3, 5];
 
 export function loadLaps() {
@@ -31,6 +34,32 @@ export function loadMap() {
     return MAP_IDS.includes(v) ? v : 'sirkuit';
   } catch {
     return 'sirkuit';
+  }
+}
+
+export function loadMode() {
+  try {
+    const v = localStorage.getItem(MODE_KEY);
+    return MODE_IDS.includes(v) ? v : 'balapan';
+  } catch {
+    return 'balapan';
+  }
+}
+
+export function loadDuel() {
+  try {
+    const v = localStorage.getItem(DUEL_KEY);
+    return DUEL_IDS.includes(v) ? v : 'sedang';
+  } catch {
+    return 'sedang';
+  }
+}
+
+function saveKey(key, v) {
+  try {
+    localStorage.setItem(key, v);
+  } catch {
+    // abaikan
   }
 }
 
@@ -101,7 +130,7 @@ function el(tag, props = {}, children = []) {
 }
 
 export class Ui {
-  constructor({ laps, model, map, muted, touch, onStart, onRetry, onMenu, onPause, onResume, onModelChange, onMapChange, onToggleSound }) {
+  constructor({ laps, model, map, mode, duel, muted, touch, onStart, onRetry, onMenu, onPause, onResume, onModelChange, onMapChange, onModeChange, onDuelChange, onToggleSound }) {
     document.head.append(el('style', { textContent: CSS }));
     this.laps = laps;
 
@@ -117,6 +146,40 @@ export class Ui {
       });
       return b;
     });
+    // pilih mode
+    this.intro = el('p', { textContent: MODES[mode].intro });
+    this.modeButtons = MODE_IDS.map((id) => {
+      const b = el('button', { className: 'nr-btn', type: 'button', textContent: MODES[id].label });
+      b.setAttribute('aria-pressed', String(id === mode));
+      b.addEventListener('click', () => {
+        saveKey(MODE_KEY, id);
+        this.setMode(id);
+        onModeChange(id);
+      });
+      return b;
+    });
+    const modeLabel = el('span', { className: 'nr-label', id: 'nr-mode-label', textContent: 'Mode' });
+    const modeGroup = el('div', { className: 'nr-group' }, this.modeButtons);
+    modeGroup.setAttribute('role', 'group');
+    modeGroup.setAttribute('aria-labelledby', 'nr-mode-label');
+
+    // tingkat lawan, hanya di Duel
+    this.duelButtons = DUEL_IDS.map((id) => {
+      const b = el('button', { className: 'nr-btn', type: 'button', textContent: DUEL_LEVELS[id].label });
+      b.setAttribute('aria-pressed', String(id === duel));
+      b.addEventListener('click', () => {
+        saveKey(DUEL_KEY, id);
+        this.duelButtons.forEach((x, i) => x.setAttribute('aria-pressed', String(DUEL_IDS[i] === id)));
+        onDuelChange(id);
+      });
+      return b;
+    });
+    const duelLabel = el('span', { className: 'nr-label', id: 'nr-duel-label', textContent: 'Kekuatan lawan' });
+    const duelGroup = el('div', { className: 'nr-group' }, this.duelButtons);
+    duelGroup.setAttribute('role', 'group');
+    duelGroup.setAttribute('aria-labelledby', 'nr-duel-label');
+    this.duelBox = el('div', { hidden: mode !== 'duel' }, [duelLabel, duelGroup]);
+
     // pilih model mobil
     this.blurb = el('p', { className: 'nr-label', textContent: MODELS[model].blurb });
     this.modelButtons = MODEL_IDS.map((id) => {
@@ -169,8 +232,10 @@ export class Ui {
     this.menu = el('div', { className: 'nr-overlay nr-menu' }, [
       el('div', { className: 'nr-panel' }, [
         el('h1', { textContent: 'NvanRacer' }),
-        el('p', { textContent: 'Lawan 3 bot. Kejar lap tercepat.' }),
+        this.intro,
         el('div', { className: 'nr-row' }, [el('span', { textContent: 'Lap terbaik (map dan model ini)' }), this.bestText]),
+        el('div', {}, [modeLabel, modeGroup]),
+        this.duelBox,
         el('div', {}, [mapLabel, mapGroup, this.mapBlurb]),
         el('div', {}, [modelLabel, modelGroup, this.blurb]),
         el('div', {}, [lapLabel, lapGroup]),
@@ -226,6 +291,13 @@ export class Ui {
     document.body.append(this.menu, this.count, this.result, this.pauseBtn, this.pause);
   }
 
+  // ganti mode di menu: teks pengantar, tombol aktif, dan pilihan tingkat Duel
+  setMode(id) {
+    this.intro.textContent = MODES[id].intro;
+    this.modeButtons.forEach((x, i) => x.setAttribute('aria-pressed', String(MODE_IDS[i] === id)));
+    this.duelBox.hidden = id !== 'duel';
+  }
+
   setMuted(muted) {
     const text = `Suara: ${muted ? 'mati' : 'nyala'}`;
     this.soundBtn.textContent = text;
@@ -264,18 +336,22 @@ export class Ui {
     this.count.textContent = text ?? '';
   }
 
-  showResult({ place, total, raceTime, bestRaceLap, best, newRecord }) {
-    this.resultTitle.textContent = place === 1 ? 'Juara 1!' : `Posisi ${place} dari ${total}`;
+  showResult({ mode = 'balapan', place, total, raceTime, bestRaceLap, best, newRecord, ghostTime = null, newGhost = false }) {
+    if (mode === 'timetrial') this.resultTitle.textContent = 'Selesai!';
+    else if (mode === 'duel') this.resultTitle.textContent = place === 1 ? 'Menang!' : 'Kalah';
+    else this.resultTitle.textContent = place === 1 ? 'Juara 1!' : `Posisi ${place} dari ${total}`;
     this.resultRows.innerHTML = '';
     const rows = [
       ['Waktu total', formatTime(raceTime)],
       ['Lap tercepat balapan', formatTime(bestRaceLap)],
       ['Rekor lap', formatTime(best)],
+      ...(mode === 'timetrial' ? [['Ghost', formatTime(ghostTime)]] : []),
     ];
     for (const [label, value] of rows) {
       this.resultRows.append(el('div', { className: 'nr-row' }, [el('span', { textContent: label }), el('span', { textContent: value })]));
     }
     if (newRecord) this.resultRows.append(el('p', { className: 'nr-good', textContent: 'Rekor lap baru!' }));
+    if (newGhost) this.resultRows.append(el('p', { className: 'nr-good', textContent: 'Ghost baru tersimpan!' }));
     this.result.hidden = false;
     this.retryBtn.focus();
   }

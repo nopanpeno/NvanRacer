@@ -10,7 +10,9 @@ import { Bot } from './bot.js';
 import { Progress, Race, placeOf, separate } from './race.js';
 import { readInput, clearInput } from './input.js';
 import { Sound } from './audio.js';
-import { Ui, loadLaps, loadModel, loadMap } from './ui.js';
+import { Ui, loadLaps, loadModel, loadMap, loadMode, loadDuel } from './ui.js';
+import { DUEL_LEVELS } from './modes.js';
+import { GhostRecorder, ghostPose, loadGhost } from './ghost.js';
 import { TouchControls } from './touch.js';
 
 const scene = new THREE.Scene();
@@ -101,7 +103,71 @@ bots.push(
   scene.add(bots[i].car.mesh);
 });
 
-const racers = [car, ...bots.map((b) => b.car)];
+// ---- mode: Balapan (3 bot), Time Trial (sendirian + ghost), Duel (1 bot, tingkat dipilih) ----
+let mode = loadMode();
+let duel = loadDuel();
+let activeBots = bots;
+let racers = [car, ...bots.map((b) => b.car)];
+
+// slot grid tiap mode, urut: pemain lalu bot yang ikut
+const SLOTS = {
+  balapan: [GRID[2], GRID[0], GRID[1], GRID[3]],
+  duel: [GRID[2], GRID[3]],
+  timetrial: [GRID[2]],
+};
+
+function applyMode() {
+  activeBots = mode === 'balapan' ? bots : mode === 'duel' ? [bots[0]] : [];
+  racers = [car, ...activeBots.map((b) => b.car)];
+  for (const b of bots) {
+    b.car.mesh.visible = activeBots.includes(b);
+    b.resetSpeed();
+  }
+  if (mode === 'duel') bots[0].setSpeed(DUEL_LEVELS[duel].speed);
+}
+applyMode();
+
+// ---- ghost (Time Trial) ----
+let ghost = null;       // { car, model }: mobil transparan
+let ghostData = null;   // jalur lap tercepat yang dimainkan ulang
+let ghostRec = null;
+let newGhost = false;   // ghost baru tersimpan di balapan ini
+
+function makeGhostCar(model) {
+  const g = new Car({ color: 0x9ad7ff, model });
+  g.body.traverse((o) => {
+    if (!o.material) return;
+    o.material = o.material.clone();
+    o.material.transparent = true;
+    o.material.opacity = 0.4;
+    o.material.depthWrite = false;
+  });
+  g.mesh.visible = false;
+  scene.add(g.mesh);
+  return g;
+}
+
+function showGhostCar(data) {
+  if (!ghost || ghost.model !== selectedModel) {
+    if (ghost) {
+      scene.remove(ghost.car.mesh);
+      disposeTree(ghost.car.body);
+    }
+    ghost = { car: makeGhostCar(selectedModel), model: selectedModel };
+  }
+  ghostData = data;
+}
+
+function setupGhost() {
+  newGhost = false;
+  ghostData = null;
+  if (ghost) ghost.car.mesh.visible = false;
+  ghostRec = null;
+  if (mode !== 'timetrial') return;
+  const data = loadGhost(selectedMap, selectedModel);
+  ghostRec = new GhostRecorder(selectedMap, selectedModel, data ? data.time : null);
+  if (data) showGhostCar(data);
+}
 
 // ---- status permainan: menu -> countdown -> racing -> finished ----
 let state = 'menu';
@@ -112,8 +178,8 @@ let totalLaps = loadLaps();
 let timer, progress, race, raceLaps, bestAtStart;
 
 function resetRace() {
-  [car, ...bots.map((b) => b.car)].forEach((c, i) => {
-    placeOnGrid(c, [GRID[2], GRID[0], GRID[1], GRID[3]][i]);
+  racers.forEach((c, i) => {
+    placeOnGrid(c, SLOTS[mode][i]);
     c.speed = 0;
   });
   timer = new LapTimer(track.count, selectedMap, selectedModel);
@@ -121,6 +187,7 @@ function resetRace() {
   race = new Race(track.count, racers.length, totalLaps);
   raceLaps = [];
   bestAtStart = loadBest(selectedMap, selectedModel);
+  setupGhost();
 }
 
 const sound = new Sound();
@@ -187,6 +254,9 @@ function finishRace(now) {
   touch.setVisible(false);
   const raceBest = raceLaps.length ? Math.min(...raceLaps) : null;
   ui.showResult({
+    mode,
+    ghostTime: ghostData ? ghostData.time : null,
+    newGhost,
     place: race.finalPlace(0),
     total: racers.length,
     raceTime: race.finishTime[0],
@@ -205,6 +275,8 @@ const ui = new Ui({
   laps: totalLaps,
   model: selectedModel,
   map: selectedMap,
+  mode,
+  duel,
   muted: sound.muted,
   touch: touch.enabled,
   onStart: startRace,
@@ -224,6 +296,16 @@ const ui = new Ui({
     hud.setTrack(track);
     resetRace();
     ui.setBest(loadBest(id, selectedModel));
+  },
+  onModeChange: (id) => {
+    mode = id;
+    applyMode();
+    resetRace();
+  },
+  onDuelChange: (id) => {
+    duel = id;
+    applyMode();
+    resetRace();
   },
   onToggleSound: toggleSound,
 });
@@ -325,14 +407,33 @@ renderer.setAnimationLoop(() => {
   const input = state === 'racing' ? readInput() : { throttle: 0, steer: 0, brake: state === 'finished' };
   car.update(dt, input);
   track.constrain(car, dt);
-  if (state === 'racing' || state === 'finished') for (const bot of bots) bot.update(dt);
+  if (state === 'racing' || state === 'finished') for (const bot of activeBots) bot.update(dt);
   separate(racers);
 
   if (state === 'racing') {
     const idx = track.nearest(car.mesh.position.x, car.mesh.position.z);
-    if (timer.update(dt, idx, Math.abs(car.speed) > 0.5) === 'lap') {
+    const event = timer.update(dt, idx, Math.abs(car.speed) > 0.5);
+    if (event === 'lap') {
       raceLaps.push(timer.lastLap);
       sound.beep(660, 0.12);
+    }
+    if (ghostRec) {
+      const saved = ghostRec.update(timer, event, car);
+      if (saved) {
+        newGhost = true;
+        showGhostCar(saved); // lap baru langsung jadi ghost
+      }
+      // ghost muncul saat pemain melewati garis start, lalu jalan searah waktu lap pemain
+      if (ghost && ghostData) {
+        const started = timer.lapStart > 0;
+        ghost.car.mesh.visible = started;
+        if (started) {
+          const [x, z, h] = ghostPose(ghostData, timer.current);
+          ghost.car.mesh.position.set(x, 0, z);
+          ghost.car.heading = h;
+          ghost.car.mesh.rotation.y = h;
+        }
+      }
     }
     racers.forEach((r, i) => progress[i].update(track.nearest(r.mesh.position.x, r.mesh.position.z)));
     race.update(dt, progress);
@@ -348,7 +449,9 @@ renderer.setAnimationLoop(() => {
     placeOf(progress, 0),
     racers.length,
     race.lapOf(progress[0]),
-    totalLaps
+    totalLaps,
+    mode,
+    ghostData ? ghostData.time : null
   );
   hud.updateMap(racers);
   renderer.render(scene, camera);
