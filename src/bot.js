@@ -10,8 +10,20 @@ export class Bot {
     this.track = track;
     this.lane = lane; // geser dari tengah jalan
     this.topSpeed = maxSpeed;
+    this.baseSpeed = maxSpeed;
     // tampilan boleh beda, tapi cara jalan bot tetap sama (sudah disetel untuk Sport)
     this.car = new Car({ color, maxSpeed, model, handling: MODELS.sport.handling });
+  }
+
+  // ubah kecepatan maksimal (dipakai mode Duel)
+  setSpeed(v) {
+    this.topSpeed = v;
+    this.car.fixed.maxSpeed = v;
+    this.car.maxSpeed = v;
+  }
+
+  resetSpeed() {
+    this.setSpeed(this.baseSpeed);
   }
 
   update(dt) {
