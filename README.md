@@ -12,8 +12,9 @@ Game balap 3D di browser. Lawan 3 bot, kejar lap tercepat, dan pecahkan rekormu 
 
 ## Fitur
 
-- 3 map dengan bentuk trek dan suasana yang beda
+- 4 map dengan bentuk trek dan suasana yang beda
 - 3 mode: Balapan (lawan 3 bot), Time Trial (sendirian, ada ghost lap tercepat), Duel (satu lawan satu, lawan Mudah/Sedang/Sulit)
+- Duel punya 4 tingkat lawan: Mudah, Sedang, Sulit, dan Ekstrem
 - Sirkuit punya rumput potong bergaris, pohon pinus dan bulat, semak, bunga, kolam, dan tumpukan ban di tikungan tajam
 - Tembok punya celah di bagian lurus: bahu jalan lebar tempat mobil boleh keluar, tapi melambat
 - 2 model mobil dengan cara kendali yang beda
@@ -44,6 +45,7 @@ Banyak jari sekaligus bisa, jadi belok sambil gas jalan. Balapan jeda sendiri ka
 | Sirkuit | Rumput, pohon, bukit, langit biru. Tikungan lebar | sekitar 820 unit |
 | Gurun | Pasir, kaktus, batu, bukit pasir. Trek sempit dan berliku | sekitar 1380 unit |
 | Kota Malam | Gedung berjendela menyala, lampu jalan, tembok neon. Lurusan panjang dan tikungan tajam | sekitar 1330 unit |
+| Pantai | Jalan pesisir, laut di sisi kanan, pasir, dan pohon kelapa. Tikungan tajam di ujung | sekitar 1130 unit |
 
 ## Model mobil
 

@@ -1,4 +1,4 @@
-// Tiga map. Tiap map: bentuk trek (titik kontrol x, z) dan tema (warna, suasana).
+// Empat map. Tiap map: bentuk trek (titik kontrol x, z) dan tema (warna, suasana).
 // Trek tertutup, dihaluskan jadi spline. Kalau mengubah titik, jalankan tes trek
 // (jarak antar bagian jalan dan radius tikungan) supaya tidak saling tabrak.
 
@@ -67,6 +67,27 @@ export const MAPS = {
       wallA: 0x00d4ff, wallB: 0xff2bd6, neonWalls: true,
     },
     scenery: 'city',
+  },
+
+  pantai: {
+    label: 'Pantai',
+    blurb: 'Jalan pesisir dengan laut di sisi kanan. Pohon kelapa dan tikungan tajam.',
+    halfWidth: 9,
+    points: [
+      [-130, -120], [-40, -150], [60, -135], [130, -95], [150, -30], [150, 25],
+      [112, 70], [125, 110], [85, 150], [20, 115], [-15, 70], [-70, 105],
+      [-125, 145], [-165, 85], [-140, 20], [-160, -50],
+    ],
+    theme: {
+      sky: 0x9fd8f0, skyTop: 0x3a8fd8, fogNear: 90, fogFar: 280,
+      hemiSky: 0xffffff, hemiGround: 0xc8b48a, hemiIntensity: 1.4,
+      sunColor: 0xfff4d6, sunIntensity: 1.3, sunPos: [-30, 60, -20],
+      ground: 0x6aa84f, grid: null, shoulder: 0xd8c08a, grass: true, sand: 0xe6c98f,
+      road: 0x3a3d42, lineColor: 0xf2f2f2,
+      clouds: 9, sea: 0x2f8fc4,
+      wallA: 0x1f7fbf, wallB: 0xf5f5f5,
+    },
+    scenery: 'beach',
   },
 };
 
