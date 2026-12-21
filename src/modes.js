@@ -6,10 +6,11 @@ export const MODES = {
 };
 export const MODE_IDS = Object.keys(MODES);
 
-// kecepatan maks bot di Duel (mobil Sport pemain: 40, Formula: 43)
+// kecepatan maks bot di Duel (mobil Sport pemain: 40, Formula: 43). Ekstrem di atas Formula.
 export const DUEL_LEVELS = {
   mudah: { label: 'Mudah', speed: 34 },
   sedang: { label: 'Sedang', speed: 39 },
   sulit: { label: 'Sulit', speed: 44 },
+  ekstrem: { label: 'Ekstrem', speed: 49 },
 };
 export const DUEL_IDS = Object.keys(DUEL_LEVELS);

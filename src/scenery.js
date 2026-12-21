@@ -305,6 +305,44 @@ function desert(group, track, rand, avoid) {
   ], mesas);
 }
 
+// pantai: laut di sisi kanan trek (x besar), pasir, dan pohon kelapa di sisi daratan
+const SAND_X0 = 172; // pasir mulai di luar bahu dan pematang jalan terjauh
+const SEA_X = 200;   // garis air
+function beach(group, track, rand, avoid, th) {
+  // pita pasir antara jalan dan laut
+  const sand = new THREE.Mesh(
+    new THREE.PlaneGeometry(SEA_X - SAND_X0, 1400),
+    new THREE.MeshStandardMaterial({ color: th.sand, roughness: 1 })
+  );
+  sand.rotation.x = -Math.PI / 2;
+  sand.position.set((SEA_X + SAND_X0) / 2, 0.02, 0);
+  group.add(sand);
+
+  const sea = new THREE.Mesh(
+    new THREE.PlaneGeometry(1400, 1400),
+    new THREE.MeshStandardMaterial({ color: th.sea, roughness: 0.15, metalness: 0.2 })
+  );
+  sea.rotation.x = -Math.PI / 2;
+  sea.position.set(SEA_X + 700, 0.03, 0);
+  group.add(sea);
+
+  // pohon kelapa: batang melengkung tipis dan tajuk daun. Hanya di daratan.
+  const palms = scatter(track, rand, 120, { clear: 4, radius: () => 2.2, avoid })
+    .filter((o) => o.x < SEA_X - 12);
+  instance(group, [
+    { geo: new THREE.CylinderGeometry(0.22, 0.34, 5.2, 6), mat: std(0x8a6a44), local: local(0, 2.6, 0, 0, 0, 0.12) },
+    { geo: new THREE.IcosahedronGeometry(1.7, 0), mat: std(0xffffff), local: local(0, 5.4, 0, 0, 0, 0, 1.4, 0.35, 1.4), palette: colors([0x3f9a4a, 0x4cae58, 0x2f8a40]) },
+    { geo: new THREE.IcosahedronGeometry(1.1, 0), mat: std(0xffffff), local: local(0.5, 5.8, 0.2, 0, 0, 0, 1.2, 0.5, 1.2), palette: colors([0x4cae58, 0x3f9a4a]) },
+  ], palms.map((o) => ({ x: o.x, z: o.z, s: 0.8 + rand() * 0.5, rot: rand() * 6.28, tint: rand() })));
+
+  // pasir dan batu kecil di tepi pantai
+  const rocks = scatter(track, rand, 40, { clear: 3, radius: () => 1 + rand() * 1.6, avoid })
+    .filter((o) => o.x < SEA_X - 6);
+  instance(group, [
+    { geo: new THREE.IcosahedronGeometry(1, 0), mat: std(0xffffff), local: local(0, 0.25, 0, 0, 0, 0, 1, 0.5, 1), palette: colors([0x9c9186, 0xb3a89c, 0x847a70]) },
+  ], rocks.map((o) => ({ x: o.x, z: o.z, s: o.r, rot: rand() * 6.28, tint: rand() })));
+}
+
 function windowTexture(rand) {
   const c = makeCanvas(128, 128);
   const g = c.getContext('2d');
@@ -639,6 +677,7 @@ export function buildScenery(def, track) {
     desert(group, track, rand, avoid);
   }
   if (def.scenery === 'city') city(group, track, rand, avoid);
+  if (def.scenery === 'beach') beach(group, track, rand, avoid, th);
 
   return { group, sky: sky(def, rand) };
 }
