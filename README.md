@@ -14,6 +14,7 @@ Game balap 3D di browser. Lawan 3 bot, kejar lap tercepat, dan pecahkan rekormu 
 
 - 4 map dengan bentuk trek dan suasana yang beda
 - 3 mode: Balapan (lawan 3 bot), Time Trial (sendirian, ada ghost lap tercepat), Duel (satu lawan satu, lawan Mudah/Sedang/Sulit)
+- Grafik lebih realistis: tone mapping film, bayangan matahari yang ikut mobil pemain, pantulan lingkungan, dan cat mobil berlapis clear coat. HP memakai bayangan lebih kecil
 - Duel punya 4 tingkat lawan: Mudah, Sedang, Sulit, dan Ekstrem
 - Sirkuit punya rumput potong bergaris, pohon pinus dan bulat, semak, bunga, kolam, dan tumpukan ban di tikungan tajam
 - Tembok punya celah di bagian lurus: bahu jalan lebar tempat mobil boleh keluar, tapi melambat

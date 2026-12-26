@@ -66,6 +66,7 @@ export class Car {
     this.brakeLights = built.brakeLights;
     this.braking = false;
     this.mesh.add(this.body);
+    this.body.traverse((o) => { if (o.isMesh) o.castShadow = true; });
     this.handling = this.fixed.handling ?? def.handling;
     this.maxSpeed = this.fixed.maxSpeed ?? this.handling.maxSpeed;
   }

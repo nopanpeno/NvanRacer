@@ -18,7 +18,8 @@ const TAILLIGHT = (list) => {
   list.push(m);
   return m;
 };
-const paintOf = (color) => mat(color, { roughness: 0.32, metalness: 0.25 });
+// cat mobil: ada lapisan clear coat, jadi ada kilau dan pantulan
+const paintOf = (color) => new THREE.MeshPhysicalMaterial({ color, roughness: 0.4, metalness: 0.2, clearcoat: 0.9, clearcoatRoughness: 0.12 });
 
 function box(w, h, d, material, x, y, z) {
   const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
