@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { Car } from './car.js';
 import { Track } from './track.js';
 import { MAPS } from './maps.js';
@@ -24,12 +25,35 @@ const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerH
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+// tampilan lebih realistis: tone mapping film, bayangan matahari, dan pantulan lingkungan
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.0;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const isTouch = navigator.maxTouchPoints > 0; // HP: bayangan lebih kecil supaya ringan
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.5;
 gfx.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); // garis jalan tetap tajam dari sudut rendah
 document.body.appendChild(renderer.domElement);
 
 const hemi = new THREE.HemisphereLight(0xffffff, 0x445544, 1.3);
 const sun = new THREE.DirectionalLight(0xffffff, 1.2);
-scene.add(hemi, sun);
+const SHADOW_EXT = 60;  // kotak bayangan: 60 unit ke tiap arah dari mobil pemain
+const sunDir = new THREE.Vector3(-1, 1, -1).normalize();
+sun.castShadow = true;
+sun.shadow.mapSize.set(isTouch ? 1024 : 2048, isTouch ? 1024 : 2048);
+Object.assign(sun.shadow.camera, { left: -SHADOW_EXT, right: SHADOW_EXT, top: SHADOW_EXT, bottom: -SHADOW_EXT, near: 1, far: 400 });
+sun.shadow.camera.updateProjectionMatrix();
+sun.shadow.bias = -0.0004;
+sun.shadow.normalBias = 0.03;
+scene.add(hemi, sun, sun.target);
+
+// bayangan matahari ikut mobil pemain
+function followSun(p) {
+  sun.target.position.copy(p);
+  sun.position.copy(p).addScaledVector(sunDir, 150);
+}
 
 // ---- map: bentuk trek dan suasana. Ganti map = buang yang lama, bangun yang baru ----
 const bots = []; // diisi di bawah
@@ -64,10 +88,16 @@ function loadWorld(id) {
   scene.fog.far = th.fogFar;
   hemi.color.set(th.hemiSky);
   hemi.groundColor.set(th.hemiGround);
-  hemi.intensity = th.hemiIntensity;
+  hemi.intensity = th.hemiIntensity * 0.75; // isi lebih tipis, supaya bayangan matahari terlihat
   sun.color.set(th.sunColor);
-  sun.intensity = th.sunIntensity;
+  sun.intensity = th.sunIntensity * 1.35;
   sun.position.set(...th.sunPos);
+  sunDir.set(...th.sunPos).normalize();
+  world.traverse((o) => {
+    if (!o.isMesh) return;
+    o.receiveShadow = true;
+    o.castShadow = !!o.isInstancedMesh; // pohon, tembok, gedung ikut melempar bayangan
+  });
 
   for (const bot of bots) bot.track = track;
 }
@@ -136,6 +166,7 @@ let newGhost = false;   // ghost baru tersimpan di balapan ini
 function makeGhostCar(model) {
   const g = new Car({ color: 0x9ad7ff, model });
   g.body.traverse((o) => {
+    o.castShadow = false; // ghost tidak melempar bayangan
     if (!o.material) return;
     o.material = o.material.clone();
     o.material.transparent = true;
@@ -332,6 +363,7 @@ const camPos = new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0);
 
 function updateCamera(dt) {
+  followSun(car.mesh.position);
   camPos.copy(camOffset).applyAxisAngle(UP, car.heading).add(car.mesh.position);
   const k = 1 - Math.exp(-5 * dt); // gerak halus, tidak tergantung FPS
   camera.position.lerp(camPos, k);
@@ -372,6 +404,7 @@ renderer.setAnimationLoop(() => {
 
   if (state === 'menu') {
     menuCamera(now / 1000);
+    followSun(car.mesh.position);
     sound.setEngine(0, false);
     renderer.render(scene, camera);
     return;

@@ -283,7 +283,7 @@ export class Track {
       // malam: tembok neon yang menyala sendiri
       const material = () =>
         this.colors.neonWalls
-          ? new THREE.MeshBasicMaterial({ color: 0xffffff })
+          ? new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false })
           : new THREE.MeshStandardMaterial({ color: 0xffffff });
       out.push(
         this.wallRow(walls, side, wallGeo, material(), () => this.halfWidth + WALL_THICK / 2, WALL_HEIGHT),
