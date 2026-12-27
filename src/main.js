@@ -15,6 +15,8 @@ import { Ui, loadLaps, loadModel, loadMap, loadMode, loadDuel } from './ui.js';
 import { DUEL_LEVELS } from './modes.js';
 import { GhostRecorder, ghostPose, loadGhost } from './ghost.js';
 import { TouchControls } from './touch.js';
+import { createPipeline } from './postfx.js';
+import { compensateToneMapping } from './tone.js';
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x87b8e8);
@@ -36,6 +38,8 @@ scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 scene.environmentIntensity = 0.5;
 gfx.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); // garis jalan tetap tajam dari sudut rendah
 document.body.appendChild(renderer.domElement);
+// semua gambar lewat pipa pasca-proses: AO, bloom, dan tone mapping. AO dan anti-alias dimatikan di HP.
+const pipeline = createPipeline(renderer, scene, camera, { ao: !isTouch, msaa: isTouch ? 0 : 4 });
 
 const hemi = new THREE.HemisphereLight(0xffffff, 0x445544, 1.3);
 const sun = new THREE.DirectionalLight(0xffffff, 1.2);
@@ -82,8 +86,12 @@ function loadWorld(id) {
   skyGroup = scenery.sky;
   if (skyGroup) scene.add(skyGroup);
 
-  scene.background.set(th.sky);
-  scene.fog.color.set(th.sky);
+  // langit dan kabut ikut kena tone mapping di pipa pasca-proses, jadi warnanya dibalik dulu
+  // supaya tampilannya tetap sama seperti warna yang dirancang di maps.js
+  const skyRaw = new THREE.Color(th.sky);
+  const sky = compensateToneMapping([skyRaw.r, skyRaw.g, skyRaw.b]);
+  scene.background.setRGB(sky[0], sky[1], sky[2], THREE.LinearSRGBColorSpace);
+  scene.fog.color.setRGB(sky[0], sky[1], sky[2], THREE.LinearSRGBColorSpace);
   scene.fog.near = th.fogNear;
   scene.fog.far = th.fogFar;
   hemi.color.set(th.hemiSky);
@@ -394,6 +402,7 @@ window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
+  pipeline.setSize(window.innerWidth, window.innerHeight);
 });
 
 const clock = new THREE.Clock();
@@ -406,13 +415,13 @@ renderer.setAnimationLoop(() => {
     menuCamera(now / 1000);
     followSun(car.mesh.position);
     sound.setEngine(0, false);
-    renderer.render(scene, camera);
+    pipeline.render();
     return;
   }
 
   if (state === 'paused') {
     sound.setEngine(0, false);
-    renderer.render(scene, camera);
+    pipeline.render();
     return;
   }
 
@@ -487,5 +496,5 @@ renderer.setAnimationLoop(() => {
     ghostData ? ghostData.time : null
   );
   hud.updateMap(racers);
-  renderer.render(scene, camera);
+  pipeline.render();
 });

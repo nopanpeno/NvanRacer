@@ -25,6 +25,8 @@ export function disposeTree(root) {
     for (const m of mats) {
       once(m.map);
       once(m.emissiveMap);
+      once(m.bumpMap);
+      once(m.roughnessMap);
       once(m);
     }
   });
