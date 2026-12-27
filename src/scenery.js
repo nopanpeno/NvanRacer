@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { gfx, makeCanvas, hex } from './util.js';
 import { RUNOFF } from './openings.js';
+import { addPlanarReflection } from './reflection.js';
 
 // Suasana tiap map: tanah, pohon, batu, kaktus, gedung, lampu, langit.
 // Semua dibuat dari bentuk sederhana dan InstancedMesh (satu gambar per jenis benda).
@@ -318,9 +319,10 @@ function beach(group, track, rand, avoid, th) {
   sand.position.set((SEA_X + SAND_X0) / 2, 0.02, 0);
   group.add(sand);
 
+  // laut yang tenang memantulkan langit dan pantai dengan jelas
   const sea = new THREE.Mesh(
     new THREE.PlaneGeometry(1400, 1400),
-    new THREE.MeshStandardMaterial({ color: th.sea, roughness: 0.15, metalness: 0.2 })
+    addPlanarReflection(new THREE.MeshStandardMaterial({ color: th.sea, roughness: 0.15, metalness: 0.2 }), 1.0)
   );
   sea.rotation.x = -Math.PI / 2;
   sea.position.set(SEA_X + 700, 0.03, 0);

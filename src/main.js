@@ -16,6 +16,7 @@ import { DUEL_LEVELS } from './modes.js';
 import { GhostRecorder, ghostPose, loadGhost } from './ghost.js';
 import { TouchControls } from './touch.js';
 import { createPipeline } from './postfx.js';
+import { loadGraphics } from './graphics.js';
 import { compensateToneMapping } from './tone.js';
 
 const scene = new THREE.Scene();
@@ -38,8 +39,11 @@ scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 scene.environmentIntensity = 0.5;
 gfx.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); // garis jalan tetap tajam dari sudut rendah
 document.body.appendChild(renderer.domElement);
-// semua gambar lewat pipa pasca-proses: AO, bloom, dan tone mapping. AO dan anti-alias dimatikan di HP.
-const pipeline = createPipeline(renderer, scene, camera, { ao: !isTouch, msaa: isTouch ? 0 : 4 });
+// semua gambar lewat pipa pasca-proses: bayangan, pantulan jalan, AO, bloom, dan tone mapping.
+// Pengaturan dari menu (tersimpan di browser). Di HP bawaannya Sedang, anti-alias dimatikan.
+const graphics = loadGraphics(isTouch);
+const pipeline = createPipeline(renderer, scene, camera, { msaa: isTouch ? 0 : 4 });
+pipeline.apply(graphics);
 
 const hemi = new THREE.HemisphereLight(0xffffff, 0x445544, 1.3);
 const sun = new THREE.DirectionalLight(0xffffff, 1.2);
@@ -83,6 +87,12 @@ function loadWorld(id) {
   world = new THREE.Group();
   world.add(track.group, scenery.group);
   scene.add(world);
+  // permukaan datar yang ikut memantulkan (jalan dan laut) dicari sekali per map
+  const surfaces = [];
+  world.traverse((o) => {
+    if (o.isMesh && o.material?.userData?.planarReflection) surfaces.push(o);
+  });
+  pipeline.setSurfaces(surfaces);
   skyGroup = scenery.sky;
   if (skyGroup) scene.add(skyGroup);
 
@@ -318,6 +328,8 @@ const ui = new Ui({
   duel,
   muted: sound.muted,
   touch: touch.enabled,
+  graphics,
+  onGraphicsChange: (s) => pipeline.apply(s),
   onStart: startRace,
   onRetry: () => startRace(totalLaps),
   onMenu: toMenu,
