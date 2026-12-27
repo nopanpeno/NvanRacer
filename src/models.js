@@ -39,13 +39,31 @@ function box(w, h, d, material, x, y, z) {
   return m;
 }
 
+// lampu dan spion: bentuk kapsul halus (elipsoid), bukan balok
+function lamp(w, h, d, material, x, y, z) {
+  const m = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), material);
+  m.scale.set(w / 2, h / 2, d / 2);
+  m.position.set(x, y, z);
+  return m;
+}
+
 // Badan dari siluet samping: titik [z, y], ditarik selebar `width`.
+// Tepinya dibulatkan (bevel) supaya cahaya jatuh halus, tidak seperti balok.
+const EDGE = 0.045;
 function profile(points, width, material) {
   const shape = new THREE.Shape();
   points.forEach(([z, y], i) => (i ? shape.lineTo(z, y) : shape.moveTo(z, y)));
-  const geo = new THREE.ExtrudeGeometry(shape, { depth: width, bevelEnabled: false });
+  const depth = width - 2 * EDGE;
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth,
+    bevelEnabled: true,
+    bevelThickness: EDGE,
+    bevelSize: EDGE * 0.9,
+    bevelSegments: 3,
+    curveSegments: 4,
+  });
+  geo.translate(0, 0, -depth / 2); // pusatkan lebar di sumbu Z sebelum diputar
   geo.rotateY(-Math.PI / 2);
-  geo.translate(width / 2, 0, 0);
   return new THREE.Mesh(geo, material);
 }
 
@@ -54,7 +72,7 @@ function wheel({ r, w, rim = 0xc9d0d6 }, x, y, z, front) {
   const pivot = new THREE.Group();
   pivot.position.set(x, y, z);
   const spin = new THREE.Group();
-  const tire = new THREE.Mesh(new THREE.CylinderGeometry(r, r, w, 20), TIRE());
+  const tire = new THREE.Mesh(new THREE.CylinderGeometry(r, r, w, 28), TIRE());
   tire.rotation.z = Math.PI / 2;
   const rimMesh = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.6, r * 0.6, w + 0.03, 5), mat(rim, { roughness: 0.35, metalness: 0.4 }));
   rimMesh.rotation.z = Math.PI / 2;
@@ -75,9 +93,16 @@ function buildSport(color) {
 
   // badan bawah dan kabin
   group.add(
-    profile([[1.8, 0.3], [1.8, 0.78], [0.95, 0.84], [-0.9, 0.84], [-1.8, 0.62], [-1.86, 0.32]], 1.8, paint)
+    profile(
+      [[1.8, 0.3], [1.8, 0.62], [1.74, 0.72], [1.5, 0.79], [1.1, 0.83], [0.95, 0.84], [-0.9, 0.84], [-1.5, 0.8], [-1.78, 0.7], [-1.86, 0.55], [-1.86, 0.32]],
+      1.8,
+      paint
+    )
   );
-  group.add(profile([[0.95, 0.82], [0.55, 1.28], [-0.35, 1.28], [-0.95, 0.82]], 1.5, glass));
+  // kaca depan melengkung ke atap, bukan trapesium
+  group.add(
+    profile([[0.95, 0.83], [0.7, 1.1], [0.5, 1.25], [0.2, 1.29], [-0.3, 1.29], [-0.65, 1.2], [-0.95, 0.83]], 1.5, glass)
+  );
   group.add(box(1.52, 0.05, 0.92, paint, 0, 1.29, 0.1)); // atap
 
   // garis balap di kap dan bagasi
@@ -86,14 +111,14 @@ function buildSport(color) {
 
   // lampu depan dan belakang
   for (const s of [-1, 1]) {
-    group.add(box(0.42, 0.14, 0.07, HEADLIGHT(), 0.6 * s, 0.52, -1.84));
-    group.add(box(0.46, 0.13, 0.06, TAILLIGHT(brakeLights), 0.6 * s, 0.62, 1.81));
+    group.add(lamp(0.42, 0.14, 0.08, HEADLIGHT(), 0.6 * s, 0.52, -1.84));
+    group.add(lamp(0.46, 0.13, 0.08, TAILLIGHT(brakeLights), 0.6 * s, 0.62, 1.81));
   }
   group.add(box(1.3, 0.14, 0.07, dark, 0, 0.36, -1.86)); // gril bawah
   group.add(box(1.6, 0.12, 0.08, dark, 0, 0.34, 1.82)); // bumper belakang
   for (const s of [-1, 1]) {
     group.add(box(0.07, 0.1, 2.3, dark, 0.9 * s, 0.32, 0)); // rok samping
-    group.add(box(0.2, 0.1, 0.13, paint, 0.98 * s, 0.98, -0.8)); // spion
+    group.add(lamp(0.2, 0.12, 0.16, paint, 0.98 * s, 0.98, -0.8)); // spion
     const ex = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.2, 10), CHROME());
     ex.rotation.x = Math.PI / 2;
     ex.position.set(0.4 * s, 0.33, 1.88);
@@ -128,7 +153,11 @@ function buildFormula(color) {
 
   // badan utama dengan hidung runcing
   group.add(
-    profile([[1.65, 0.3], [1.65, 0.7], [0.6, 0.86], [-0.3, 0.8], [-1.0, 0.62], [-2.1, 0.46], [-2.16, 0.32]], 0.8, paint)
+    profile(
+      [[1.65, 0.3], [1.65, 0.6], [1.5, 0.7], [1.0, 0.8], [0.6, 0.86], [-0.3, 0.8], [-1.0, 0.62], [-1.8, 0.5], [-2.1, 0.44], [-2.16, 0.32]],
+      0.8,
+      paint
+    )
   );
   group.add(box(0.2, 0.02, 1.2, white, 0, 0.87, -1.4)); // garis putih di hidung
 
@@ -159,9 +188,9 @@ function buildFormula(color) {
   group.add(box(1.5, 0.05, 0.3, paint, 0, 0.98, 1.85));
   group.add(box(0.1, 0.6, 0.12, dark, 0, 0.9, 1.55));
   for (const s of [-1, 1]) group.add(box(0.05, 0.55, 0.62, paint, 0.85 * s, 1.0, 1.75));
-  group.add(box(0.3, 0.1, 0.06, TAILLIGHT(brakeLights), 0, 0.5, 1.68));
+  group.add(lamp(0.3, 0.1, 0.08, TAILLIGHT(brakeLights), 0, 0.5, 1.68));
   // lampu rem kedua di sayap belakang, supaya kelihatan dari kamera di belakang
-  group.add(box(0.9, 0.06, 0.05, TAILLIGHT(brakeLights), 0, 1.12, 1.99));
+  group.add(lamp(0.9, 0.06, 0.08, TAILLIGHT(brakeLights), 0, 1.12, 1.99));
 
   // roda terbuka + lengan suspensi
   const front = { r: 0.4, w: 0.38, rim: 0xe6c200 };
