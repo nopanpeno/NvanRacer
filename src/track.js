@@ -22,18 +22,33 @@ function texture(canvas, repeatX = 1, repeatY = 1, wrapX = THREE.ClampToEdgeWrap
   return t;
 }
 
-// aspal berbintik, garis tepi, dan garis tengah putus-putus
-function roadTexture(theme) {
+// aspal: bintik warna, relief kasar (bump), dan kekasaran yang bervariasi (roughness).
+// Ketiganya memakai noise yang sama, jadi bintik terang juga terasa sedikit lebih timbul dan kasar.
+function roadMaterial(theme) {
   const W = 256, H = 256;
   const c = makeCanvas(W, H);
   const g = c.getContext('2d');
+  const bumpC = makeCanvas(W, H);
+  const bump = bumpC.getContext('2d');
+  const roughC = makeCanvas(W, H);
+  const rough = roughC.getContext('2d');
   g.fillStyle = hex(theme.road);
   g.fillRect(0, 0, W, H);
+  bump.fillStyle = '#808080'; // abu-abu tengah = datar, tidak ada relief
+  bump.fillRect(0, 0, W, H);
+  rough.fillStyle = '#ffffff';
+  rough.fillRect(0, 0, W, H);
   let seed = 7;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   for (let i = 0; i < 2600; i++) {
-    g.fillStyle = rnd() < 0.5 ? 'rgba(255,255,255,0.07)' : 'rgba(0,0,0,0.12)';
-    g.fillRect(rnd() * W, rnd() * H, 1 + rnd() * 2, 1 + rnd() * 2);
+    const light = rnd() < 0.5;
+    const x = rnd() * W, y = rnd() * H, w = 1 + rnd() * 2, h = 1 + rnd() * 2;
+    g.fillStyle = light ? 'rgba(255,255,255,0.07)' : 'rgba(0,0,0,0.12)';
+    g.fillRect(x, y, w, h);
+    bump.fillStyle = light ? '#a0a0a0' : '#606060';
+    bump.fillRect(x, y, w, h);
+    rough.fillStyle = light ? '#ffffff' : '#c8c8c8';
+    rough.fillRect(x, y, w, h);
   }
   // garis tepi
   g.fillStyle = 'rgba(245,245,245,0.92)';
@@ -43,7 +58,26 @@ function roadTexture(theme) {
   g.fillStyle = hex(theme.lineColor ?? 0xffffff);
   g.fillRect(W * 0.485, 0, W * 0.03, H * 0.25);
   g.fillRect(W * 0.485, H * 0.5, W * 0.03, H * 0.25);
-  return texture(c);
+  // cat garis lebih halus dari aspal
+  rough.fillStyle = '#a8a8a8';
+  rough.fillRect(W * 0.035, 0, W * 0.03, H);
+  rough.fillRect(W * 0.935, 0, W * 0.03, H);
+  rough.fillRect(W * 0.485, 0, W * 0.03, H * 0.25);
+  rough.fillRect(W * 0.485, H * 0.5, W * 0.03, H * 0.25);
+
+  // relief dan kekasaran adalah data, bukan warna: harus linear, bukan sRGB
+  const bumpMap = texture(bumpC);
+  bumpMap.colorSpace = THREE.NoColorSpace;
+  const roughnessMap = texture(roughC);
+  roughnessMap.colorSpace = THREE.NoColorSpace;
+  return new THREE.MeshStandardMaterial({
+    map: texture(c),
+    bumpMap,
+    bumpScale: 1.5,
+    roughnessMap,
+    roughness: 0.95,
+    side: THREE.DoubleSide,
+  });
 }
 
 function checkerTexture(cols) {
@@ -187,7 +221,7 @@ export class Track {
     geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
     geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
     geo.setIndex(indices);
-    const mat = new THREE.MeshStandardMaterial({ map: roadTexture(this.colors), roughness: 0.95, side: THREE.DoubleSide });
+    const mat = roadMaterial(this.colors);
     return new THREE.Mesh(geo, mat);
   }
 

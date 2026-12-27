@@ -18,8 +18,20 @@ const TAILLIGHT = (list) => {
   list.push(m);
   return m;
 };
-// cat mobil: ada lapisan clear coat, jadi ada kilau dan pantulan
-const paintOf = (color) => new THREE.MeshPhysicalMaterial({ color, roughness: 0.4, metalness: 0.2, clearcoat: 0.9, clearcoatRoughness: 0.12 });
+// cat mobil: ada lapisan clear coat, jadi ada kilau dan pantulan.
+// Tepi yang miring terhadap kamera diberi sedikit cahaya biru (fresnel rim) supaya siluet mobil lebih terbaca.
+const paintOf = (color) => {
+  const m = new THREE.MeshPhysicalMaterial({ color, roughness: 0.4, metalness: 0.2, clearcoat: 0.9, clearcoatRoughness: 0.12 });
+  m.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <opaque_fragment>',
+      `#include <opaque_fragment>
+  float rim = pow(1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0), 3.0);
+  gl_FragColor.rgb += rim * vec3(0.55, 0.7, 0.95) * 0.18;`
+    );
+  };
+  return m;
+};
 
 function box(w, h, d, material, x, y, z) {
   const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
