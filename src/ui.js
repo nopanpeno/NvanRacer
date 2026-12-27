@@ -2,6 +2,7 @@ import { formatTime } from './lap.js';
 import { MODELS, MODEL_IDS } from './models.js';
 import { MAPS, MAP_IDS } from './maps.js';
 import { MODES, MODE_IDS, DUEL_LEVELS, DUEL_IDS } from './modes.js';
+import { PRESETS, PRESET_IDS, EFFECTS, matchPreset, saveGraphics } from './graphics.js';
 
 const LAPS_KEY = 'nvanracer.laps';
 const MODEL_KEY = 'nvanracer.model';
@@ -130,7 +131,7 @@ function el(tag, props = {}, children = []) {
 }
 
 export class Ui {
-  constructor({ laps, model, map, mode, duel, muted, touch, onStart, onRetry, onMenu, onPause, onResume, onModelChange, onMapChange, onModeChange, onDuelChange, onToggleSound }) {
+  constructor({ laps, model, map, mode, duel, muted, touch, graphics, onGraphicsChange, onStart, onRetry, onMenu, onPause, onResume, onModelChange, onMapChange, onModeChange, onDuelChange, onToggleSound }) {
     document.head.append(el('style', { textContent: CSS }));
     this.laps = laps;
 
@@ -224,6 +225,49 @@ export class Ui {
     this.pauseSoundBtn.addEventListener('click', onToggleSound);
     this.setMuted(muted);
 
+    // ---- pengaturan grafis: tombol di menu, lalu panel sendiri ----
+    this.graphics = { ...graphics };
+    this.onGraphicsChange = onGraphicsChange;
+    this.graphicsBtn = el('button', { className: 'nr-btn', type: 'button' });
+    this.graphicsBtn.addEventListener('click', () => this.showGraphics());
+    this.presetButtons = PRESET_IDS.map((id) => {
+      const b = el('button', { className: 'nr-btn', type: 'button', textContent: PRESETS[id].label });
+      b.addEventListener('click', () => this.changeGraphics({ ...PRESETS[id] }));
+      return b;
+    });
+    this.effectButtons = EFFECTS.map(({ key }) => {
+      const b = el('button', { className: 'nr-btn', type: 'button' });
+      b.addEventListener('click', () => this.changeGraphics({ ...this.graphics, [key]: !this.graphics[key] }));
+      return b;
+    });
+    const presetLabel = el('span', { className: 'nr-label', id: 'nr-preset-label', textContent: 'Kualitas' });
+    const presetGroup = el('div', { className: 'nr-group' }, this.presetButtons);
+    presetGroup.setAttribute('role', 'group');
+    presetGroup.setAttribute('aria-labelledby', 'nr-preset-label');
+    const effectLabel = el('span', { className: 'nr-label', id: 'nr-effect-label', textContent: 'Efek' });
+    const effectGroup = el('div', { style: 'display:flex;flex-direction:column;gap:8px;margin-top:6px' }, this.effectButtons);
+    effectGroup.setAttribute('role', 'group');
+    effectGroup.setAttribute('aria-labelledby', 'nr-effect-label');
+    this.graphicsDone = el('button', { className: 'nr-btn nr-primary', type: 'button', textContent: 'Selesai' });
+    this.graphicsDone.addEventListener('click', () => this.hideGraphics());
+    this.graphicsPanel = el('div', { className: 'nr-overlay', hidden: true }, [
+      el('div', { className: 'nr-panel' }, [
+        el('h2', { textContent: 'Pengaturan grafis' }),
+        el('p', { textContent: 'Kualitas tinggi lebih berat, terutama di HP. Pilih preset, atau atur efeknya satu per satu.' }),
+        el('div', {}, [presetLabel, presetGroup]),
+        el('div', {}, [effectLabel, effectGroup]),
+        this.graphicsDone,
+      ]),
+    ]);
+    this.graphicsPanel.setAttribute('role', 'dialog');
+    this.graphicsPanel.setAttribute('aria-label', 'Pengaturan grafis');
+    this.graphicsPanel.addEventListener('keydown', (e) => {
+      if (e.code !== 'Escape') return;
+      e.stopPropagation(); // Esc di sini menutup panel, tidak menjeda balapan
+      this.hideGraphics();
+    });
+    this.refreshGraphics();
+
     const lapLabel = el('span', { className: 'nr-label', id: 'nr-laps-label', textContent: 'Jumlah lap' });
     const lapGroup = el('div', { className: 'nr-group' }, this.lapButtons);
     lapGroup.setAttribute('role', 'group');
@@ -241,6 +285,7 @@ export class Ui {
         el('div', {}, [lapLabel, lapGroup]),
         this.startBtn,
         this.soundBtn,
+        this.graphicsBtn,
         el('p', { className: 'nr-label', textContent: touch
             ? 'Tahan tombol di layar: panah untuk belok, GAS untuk maju, REM untuk rem dan mundur.'
             : 'Panah atau WASD untuk gas dan belok. Spasi untuk rem. M untuk suara.' }),
@@ -288,7 +333,7 @@ export class Ui {
     this.pause.setAttribute('role', 'dialog');
     this.pause.setAttribute('aria-label', 'Jeda');
 
-    document.body.append(this.menu, this.count, this.result, this.pauseBtn, this.pause);
+    document.body.append(this.menu, this.graphicsPanel, this.count, this.result, this.pauseBtn, this.pause);
   }
 
   // ganti mode di menu: teks pengantar, tombol aktif, dan pilihan tingkat Duel
@@ -329,6 +374,38 @@ export class Ui {
 
   hideMenu() {
     this.menu.hidden = true;
+    this.graphicsPanel.hidden = true;
+  }
+
+  // tampilan tombol grafis dan preset sesuai pengaturan sekarang
+  refreshGraphics() {
+    const preset = matchPreset(this.graphics);
+    this.graphicsBtn.textContent = `Grafis: ${preset ? PRESETS[preset].label : 'Kustom'}`;
+    this.presetButtons.forEach((x, i) => x.setAttribute('aria-pressed', String(PRESET_IDS[i] === preset)));
+    this.effectButtons.forEach((x, i) => {
+      const { key, label } = EFFECTS[i];
+      const on = this.graphics[key];
+      x.textContent = `${label}: ${on ? 'nyala' : 'mati'}`;
+      x.setAttribute('aria-pressed', String(on));
+    });
+  }
+
+  // dipanggil dari tombol grafis: simpan, perbarui tampilan, lalu terapkan ke render
+  changeGraphics(s) {
+    this.graphics = { ao: s.ao, bloom: s.bloom, reflection: s.reflection };
+    saveGraphics(this.graphics);
+    this.refreshGraphics();
+    this.onGraphicsChange(this.graphics);
+  }
+
+  showGraphics() {
+    this.graphicsPanel.hidden = false;
+    this.presetButtons[0].focus();
+  }
+
+  hideGraphics() {
+    this.graphicsPanel.hidden = true;
+    this.graphicsBtn.focus();
   }
 
   setCountdown(text) {

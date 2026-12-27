@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { gfx, makeCanvas, hex } from './util.js';
 import { RUNOFF, findOpenSections } from './openings.js';
+import { addPlanarReflection } from './reflection.js';
 
 const SPACING = 2;        // jarak antar titik jalan (unit)
 const WALL_THICK = 0.8;
@@ -70,14 +71,18 @@ function roadMaterial(theme) {
   bumpMap.colorSpace = THREE.NoColorSpace;
   const roughnessMap = texture(roughC);
   roughnessMap.colorSpace = THREE.NoColorSpace;
-  return new THREE.MeshStandardMaterial({
-    map: texture(c),
-    bumpMap,
-    bumpScale: 1.5,
-    roughnessMap,
-    roughness: 0.95,
-    side: THREE.DoubleSide,
-  });
+  // jalan basah yang memantulkan langit dan objek di sekitarnya (pantulan bidang, lihat reflection.js)
+  return addPlanarReflection(
+    new THREE.MeshStandardMaterial({
+      map: texture(c),
+      bumpMap,
+      bumpScale: 1.5,
+      roughnessMap,
+      roughness: 0.95,
+      side: THREE.DoubleSide,
+    }),
+    1.2
+  );
 }
 
 function checkerTexture(cols) {
