@@ -8,6 +8,24 @@ const WALL_THICK = 0.8;
 const WALL_HEIGHT = 1.2;
 const BERM_THICK = 0.6;   // pematang rendah di ujung luar bahu jalan
 const BERM_HEIGHT = 0.4;
+
+// Tembok beton berprofil seperti Jersey barrier: bawah lebar, atas meruncing dan membulat.
+// Pusat di (0,0,0), panjang 1 searah Z, jadi bisa dipakai di InstancedMesh seperti balok.
+function barrierGeometry(thick, height) {
+  const T = thick, H = height;
+  const shape = new THREE.Shape();
+  shape.moveTo(-T / 2, 0);
+  shape.lineTo(T / 2, 0);
+  shape.lineTo(T / 2, H * 0.45);
+  shape.lineTo(T * 0.22, H * 0.8);
+  shape.quadraticCurveTo(T * 0.12, H, 0, H);
+  shape.quadraticCurveTo(-T * 0.12, H, -T * 0.22, H * 0.8);
+  shape.lineTo(-T / 2, H * 0.45);
+  shape.closePath();
+  const geo = new THREE.ExtrudeGeometry(shape, { depth: 1, bevelEnabled: false, curveSegments: 4 });
+  geo.translate(0, -H / 2, -0.5);
+  return geo;
+}
 const CAR_MARGIN = 1.4;   // jarak aman mobil dari tembok
 const OFFROAD_DRAG = 1.5; // makin besar, makin cepat mobil melambat di bahu jalan
 const TAPER = 10;         // titik yang dipakai bahu untuk menyempit di tiap ujung celah
@@ -309,12 +327,12 @@ export class Track {
     return strips;
   }
 
-  // tembok: kotak-kotak kecil merah putih di kiri dan kanan.
+  // tembok: pembatas beton berprofil, dicat merah putih di kiri dan kanan.
   // Di celah, tembok diganti pematang rendah di ujung luar bahu jalan.
   buildWalls() {
     const out = [];
-    const wallGeo = new THREE.BoxGeometry(WALL_THICK, WALL_HEIGHT, 1);
-    const bermGeo = new THREE.BoxGeometry(BERM_THICK, BERM_HEIGHT, 1);
+    const wallGeo = barrierGeometry(WALL_THICK, WALL_HEIGHT);
+    const bermGeo = barrierGeometry(BERM_THICK, BERM_HEIGHT);
     for (const side of [1, -1]) {
       const walls = [];
       const berms = [];
@@ -323,7 +341,7 @@ export class Track {
       const material = () =>
         this.colors.neonWalls
           ? new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false })
-          : new THREE.MeshStandardMaterial({ color: 0xffffff });
+          : new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6 });
       out.push(
         this.wallRow(walls, side, wallGeo, material(), () => this.halfWidth + WALL_THICK / 2, WALL_HEIGHT),
         this.wallRow(berms, side, bermGeo, material(), (i) => this.halfWidth + this.openWidth[i] + BERM_THICK / 2, BERM_HEIGHT)

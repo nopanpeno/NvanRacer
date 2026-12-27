@@ -403,18 +403,37 @@ function glowTexture() {
 function city(group, track, rand, avoid) {
   const textures = [windowTexture(rand), windowTexture(rand), windowTexture(rand)];
   const mats = textures.map(
-    (t, i) => new THREE.MeshStandardMaterial({ color: [0x161b2b, 0x1b2236, 0x12192a][i], emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.9, roughness: 0.9 })
+    (t, i) => new THREE.MeshStandardMaterial({ color: [0x161b2b, 0x1b2236, 0x12192a][i], emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.9, roughness: 0.35, metalness: 0.3 })
   );
 
   const spots = scatter(track, rand, 130, { clear: 5, radius: () => 7 + rand() * 7, margin: 90, avoid });
   const trims = [];
+  const antennaGeo = new THREE.CylinderGeometry(0.12, 0.2, 1, 6);
+  antennaGeo.translate(0, 0.5, 0); // pangkal antena di dasar, tinggi diatur lewat scale
+  const antennaMat = std(0x3a404c, { flatShading: false });
   for (const o of spots) {
     const w = o.r * 1.5 + 4, d = o.r * 1.4 + 4, h = 18 + rand() * 75;
     const rot = rand() * 0.3 - 0.15;
-    const m = new THREE.Mesh(buildingGeometry(w, h, d), mats[Math.floor(rand() * mats.length)]);
-    m.position.set(o.x, 0, o.z);
-    m.rotation.y = rot;
-    group.add(m);
+    // badan utama, lalu sebagian gedung punya mahkota (menara kecil di atas) dan antena
+    const b = new THREE.Group();
+    b.position.set(o.x, 0, o.z);
+    b.rotation.y = rot;
+    b.add(new THREE.Mesh(buildingGeometry(w, h, d), mats[Math.floor(rand() * mats.length)]));
+    let top = h;
+    if (rand() < 0.5) {
+      const w2 = w * (0.5 + rand() * 0.15), d2 = d * (0.5 + rand() * 0.15), h2 = 8 + rand() * 16;
+      const crown = new THREE.Mesh(buildingGeometry(w2, h2, d2), mats[Math.floor(rand() * mats.length)]);
+      crown.position.y = h;
+      b.add(crown);
+      top = h + h2;
+    }
+    if (rand() < 0.5) {
+      const ant = new THREE.Mesh(antennaGeo, antennaMat);
+      ant.position.y = top;
+      ant.scale.y = 6 + rand() * 10;
+      b.add(ant);
+    }
+    group.add(b);
 
     // garis neon di pinggir atap: empat balok tipis, warna acak per gedung
     const tint = rand();
@@ -519,20 +538,35 @@ function hills(group, track, rand, palette, { count, rMin, rMax, hMin, hMax }) {
   return spots;
 }
 
+// penonton dari depan: kepala dan bahu acak dengan baju beragam, di atas kursi gelap
 function crowdTexture(rand) {
-  const c = makeCanvas(128, 32);
+  const W = 256, H = 64;
+  const c = makeCanvas(W, H);
   const g = c.getContext('2d');
-  g.fillStyle = '#1d2129';
-  g.fillRect(0, 0, 128, 32);
-  const shirts = ['#e63946', '#f1c40f', '#2a9d8f', '#4cc9f0', '#f4a261', '#ffffff', '#8e6bd6'];
-  for (let r = 0; r < 4; r++) {
-    for (let k = 0; k < 16; k++) {
-      g.fillStyle = shirts[Math.floor(rand() * shirts.length)];
-      g.fillRect(k * 8 + 1, r * 8 + 3, 6, 5);
-      g.fillStyle = '#e8b890';
-      g.beginPath();
-      g.arc(k * 8 + 4, r * 8 + 2, 1.8, 0, Math.PI * 2);
-      g.fill();
+  g.fillStyle = '#23283a';
+  g.fillRect(0, 0, W, H);
+  const shirts = ['#e63946', '#f1c40f', '#2a9d8f', '#4cc9f0', '#f4a261', '#f2f2f2', '#8e6bd6', '#264653', '#e76f51'];
+  const skins = ['#f1d0b0', '#e8b890', '#c68b5c', '#8d5a3b'];
+  for (let row = 0; row < 6; row++) {
+    const y = row * 11 + 6;
+    for (let k = 0; k < 22; k++) {
+      const x0 = rand() * W;
+      const sw = 4 + rand() * 2.5;
+      const r = 2.1 + rand() * 0.4;
+      const shirt = shirts[Math.floor(rand() * shirts.length)];
+      const skin = skins[Math.floor(rand() * skins.length)];
+      // digambar tiga kali (kiri, tengah, kanan) supaya sambungan tekstur mulus
+      for (const dx of [-W, 0, W]) {
+        const x = x0 + dx;
+        g.fillStyle = shirt;
+        g.beginPath();
+        g.ellipse(x, y + 4, sw, 4.5, 0, 0, Math.PI * 2);
+        g.fill();
+        g.fillStyle = skin;
+        g.beginPath();
+        g.arc(x, y - 1, r, 0, Math.PI * 2);
+        g.fill();
+      }
     }
   }
   const t = new THREE.CanvasTexture(c);
@@ -543,33 +577,60 @@ function crowdTexture(rand) {
 }
 
 // tribun penonton di sisi kiri lurusan start. Kembalikan lingkaran yang harus dihindari hiasan lain.
+// Dibuat dari lantai dan muka tangga yang tipis, pagar dengan tiang, dan kanopi dengan tiang ramping.
 function grandstand(group, track, rand) {
   const t = track.tangents[0], l = track.lefts[0], p = track.points[0];
   const LEN = 36, TIERS = 5, ROW = 2.2, STEP = 1.2;
   const crowd = crowdTexture(rand);
-  const dark = std(0x2b303a);
-  const top = std(0x3a404c);
+  const seat = std(0x2b303a, { flatShading: false, roughness: 0.85 });
+  const steel = new THREE.MeshStandardMaterial({ color: 0xb4bcc6, roughness: 0.4, metalness: 0.6 });
+  const roofMat = new THREE.MeshStandardMaterial({ color: track.colors.wallA, roughness: 0.55, side: THREE.DoubleSide });
   const g = new THREE.Group();
 
   // lokal: X sepanjang trek, +Z menghadap jalan, deret naik ke arah -Z
+  const postSpots = [];
   for (let k = 0; k < TIERS; k++) {
-    const h = STEP * (k + 1);
+    const h = STEP * (k + 1); // tinggi lantai tempat duduk
+    const z = -k * ROW;       // sisi depan lantai ini
+    const tread = new THREE.Mesh(new THREE.PlaneGeometry(LEN, ROW), seat);
+    tread.rotation.x = -Math.PI / 2;
+    tread.position.set(0, h, z - ROW / 2);
+    g.add(tread);
+
+    // muka tangga menghadap jalan: penonton sebagai tekstur
     const tex = crowd.clone();
-    tex.repeat.set(LEN / 6, k + 1);
+    tex.repeat.set(LEN / 6, 1);
     tex.needsUpdate = true;
-    const front = new THREE.MeshStandardMaterial({ map: tex, roughness: 1 });
-    const m = new THREE.Mesh(new THREE.BoxGeometry(LEN, h, ROW), [dark, dark, top, dark, front, dark]);
-    m.position.set(0, h / 2, -k * ROW - ROW / 2);
-    g.add(m);
+    const riser = new THREE.Mesh(new THREE.PlaneGeometry(LEN, STEP), new THREE.MeshStandardMaterial({ map: tex, roughness: 1 }));
+    riser.position.set(0, h - STEP / 2, z);
+    g.add(riser);
+
+    // pagar di tepi depan lantai
+    const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, LEN, 6), steel);
+    rail.rotation.z = Math.PI / 2;
+    rail.position.set(0, h + 0.9, z);
+    g.add(rail);
+    for (let x = -LEN / 2; x <= LEN / 2; x += 4) postSpots.push([x, h, z]);
   }
+  const posts = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.035, 0.035, 0.9, 5), steel, postSpots.length);
+  const pm = new THREE.Matrix4();
+  postSpots.forEach(([x, h, z], i) => posts.setMatrixAt(i, pm.makeTranslation(x, h + 0.45, z)));
+  g.add(posts);
+
+  // kanopi tipis dengan tiang ramping di depan (dekat jalan) dan di belakang
   const roofH = STEP * TIERS + 5.2;
-  const roof = new THREE.Mesh(new THREE.BoxGeometry(LEN + 2, 0.4, TIERS * ROW + 2), std(track.colors.wallA));
-  roof.position.set(0, roofH, -(TIERS * ROW) / 2 + 0.2);
+  const depth = TIERS * ROW + 3;
+  const roof = new THREE.Mesh(new THREE.PlaneGeometry(LEN + 4, depth), roofMat);
+  roof.rotation.x = -Math.PI / 2;
+  roof.position.set(0, roofH, 1.2 - depth / 2);
   g.add(roof);
-  for (const x of [-LEN / 2, LEN / 2]) {
-    const post = new THREE.Mesh(new THREE.BoxGeometry(0.4, roofH, 0.4), dark);
-    post.position.set(x, roofH / 2, 0.4);
-    g.add(post);
+  const pole = new THREE.CylinderGeometry(0.14, 0.14, roofH, 6);
+  for (const x of [-LEN / 2 + 0.6, 0, LEN / 2 - 0.6]) {
+    for (const z of [0.6, -TIERS * ROW - 0.6]) {
+      const m = new THREE.Mesh(pole, steel);
+      m.position.set(x, roofH / 2, z);
+      g.add(m);
+    }
   }
 
   const dist = track.halfWidth + 9;

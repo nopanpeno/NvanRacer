@@ -17,6 +17,7 @@ Game balap 3D di browser. Lawan 3 bot, kejar lap tercepat, dan pecahkan rekormu 
 - Grafik lebih realistis: tone mapping film, bayangan matahari yang ikut mobil pemain, pantulan lingkungan, dan cat mobil berlapis clear coat. HP memakai bayangan lebih kecil
 - Efek cahaya: lampu depan, lampu rem, dan jendela malam bersinar (bloom). Preset Tinggi menambah kontak bayangan di sudut tembok dan bawah mobil (ambient occlusion). Aspal punya relief dan kekasaran yang bervariasi, dan tepi mobil diberi cahaya biru tipis
 - Pantulan jalan dan laut: mobil dan lingkungan tercermin di aspal basah dan permukaan laut (planar reflection). Efek ini ikut preset Tinggi
+- Objek dibuat lebih mirip aslinya: tembok beton berprofil dengan puncak membulat, tribun dengan tangga, pagar, dan kanopi, gedung Kota Malam dengan menara kecil dan antena, serta bodi mobil dengan tepi membulat dan lampu berbentuk kapsul
 - Pengaturan grafis lewat tombol "Grafis" di menu: preset Rendah, Sedang, dan Tinggi, atau atur pantulan jalan, ambient occlusion, dan bloom satu per satu. Pilihan disimpan di browser. Default PC adalah Tinggi, dan default HP adalah Sedang
 - Duel punya 4 tingkat lawan: Mudah, Sedang, Sulit, dan Ekstrem
 - Sirkuit punya rumput potong bergaris, pohon pinus dan bulat, semak, bunga, kolam, dan tumpukan ban di tikungan tajam
