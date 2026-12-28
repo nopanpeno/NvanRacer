@@ -25,15 +25,16 @@ scene.fog = new THREE.Fog(0x87b8e8, 60, 220);
 
 const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.1, 500);
 
+const isTouch = navigator.maxTouchPoints > 0; // HP: pixel dan bayangan lebih kecil supaya ringan
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+// layar sentuh cukup 1.5 kali. Di atas itu hampir tidak terlihat, tapi beban tiap pass pasca-proses naik
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, isTouch ? 1.5 : 2));
 // tampilan lebih realistis: tone mapping film, bayangan matahari, dan pantulan lingkungan
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.0;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-const isTouch = navigator.maxTouchPoints > 0; // HP: bayangan lebih kecil supaya ringan
 const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 scene.environmentIntensity = 0.5;

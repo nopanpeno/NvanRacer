@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { gfx, makeCanvas, hex } from './util.js';
 import { RUNOFF } from './openings.js';
 import { addPlanarReflection } from './reflection.js';
@@ -115,6 +116,19 @@ const local = (x, y, z, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) =>
     new THREE.Vector3(sx, sy, sz)
   );
 
+// Gabungkan benda statis yang memakai material sama jadi satu mesh: satu material = satu draw call.
+// parts: [{ geo, mat, m? }], m = Matrix4 yang menaruh geo di tempatnya. geo asal tidak diubah (dipakai salinan).
+function mergeStatic(parts) {
+  const byMat = new Map();
+  for (const { geo, mat, m } of parts) {
+    const g = geo.clone();
+    if (m) g.applyMatrix4(m);
+    if (!byMat.has(mat)) byMat.set(mat, []);
+    byMat.get(mat).push(g);
+  }
+  return [...byMat].map(([mat, geos]) => new THREE.Mesh(geos.length === 1 ? geos[0] : mergeGeometries(geos), mat));
+}
+
 const std = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.9, metalness: 0, flatShading: true, ...o });
 const colors = (list) => list.map((c) => new THREE.Color(c));
 
@@ -175,18 +189,16 @@ function ponds(group, track, rand, avoid) {
   const spots = scatter(track, rand, 3, { clear: 10, radius: () => 11 + rand() * 8, margin: 140, avoid });
   const water = new THREE.MeshStandardMaterial({ color: 0x3f93c9, roughness: 0.12, metalness: 0.25 });
   const sand = std(0xc2b280);
+  const parts = [];
   for (const o of spots) {
     const squash = 0.65 + rand() * 0.25;
     const rot = rand() * Math.PI;
-    const rim = new THREE.Mesh(new THREE.CylinderGeometry(o.r * 1.12, o.r * 1.12, 0.06, 28), sand);
-    const pond = new THREE.Mesh(new THREE.CylinderGeometry(o.r, o.r, 0.16, 28), water);
-    for (const m of [rim, pond]) {
-      m.position.set(o.x, m === rim ? 0.03 : 0.08, o.z);
-      m.scale.set(1, 1, squash);
-      m.rotation.y = rot;
-      group.add(m);
-    }
+    parts.push(
+      { geo: new THREE.CylinderGeometry(o.r * 1.12, o.r * 1.12, 0.06, 28), mat: sand, m: local(o.x, 0.03, o.z, 0, rot, 0, 1, 1, squash) },
+      { geo: new THREE.CylinderGeometry(o.r, o.r, 0.16, 28), mat: water, m: local(o.x, 0.08, o.z, 0, rot, 0, 1, 1, squash) }
+    );
   }
+  for (const mesh of mergeStatic(parts)) group.add(mesh);
   return spots;
 }
 
@@ -411,29 +423,24 @@ function city(group, track, rand, avoid) {
   const antennaGeo = new THREE.CylinderGeometry(0.12, 0.2, 1, 6);
   antennaGeo.translate(0, 0.5, 0); // pangkal antena di dasar, tinggi diatur lewat scale
   const antennaMat = std(0x3a404c, { flatShading: false });
+  // badan, mahkota, dan antena semua gedung dikumpulkan dulu, lalu digabung per material (lihat mergeStatic)
+  const parts = [];
   for (const o of spots) {
     const w = o.r * 1.5 + 4, d = o.r * 1.4 + 4, h = 18 + rand() * 75;
     const rot = rand() * 0.3 - 0.15;
     // badan utama, lalu sebagian gedung punya mahkota (menara kecil di atas) dan antena
-    const b = new THREE.Group();
-    b.position.set(o.x, 0, o.z);
-    b.rotation.y = rot;
-    b.add(new THREE.Mesh(buildingGeometry(w, h, d), mats[Math.floor(rand() * mats.length)]));
+    const base = local(o.x, 0, o.z, 0, rot, 0);
+    parts.push({ geo: buildingGeometry(w, h, d), mat: mats[Math.floor(rand() * mats.length)], m: base });
     let top = h;
     if (rand() < 0.5) {
       const w2 = w * (0.5 + rand() * 0.15), d2 = d * (0.5 + rand() * 0.15), h2 = 8 + rand() * 16;
-      const crown = new THREE.Mesh(buildingGeometry(w2, h2, d2), mats[Math.floor(rand() * mats.length)]);
-      crown.position.y = h;
-      b.add(crown);
+      parts.push({ geo: buildingGeometry(w2, h2, d2), mat: mats[Math.floor(rand() * mats.length)], m: base.clone().multiply(local(0, h, 0)) });
       top = h + h2;
     }
     if (rand() < 0.5) {
-      const ant = new THREE.Mesh(antennaGeo, antennaMat);
-      ant.position.y = top;
-      ant.scale.y = 6 + rand() * 10;
-      b.add(ant);
+      const sy = 6 + rand() * 10;
+      parts.push({ geo: antennaGeo, mat: antennaMat, m: base.clone().multiply(local(0, top, 0, 0, 0, 0, 1, sy, 1)) });
     }
-    group.add(b);
 
     // garis neon di pinggir atap: empat balok tipis, warna acak per gedung
     const tint = rand();
@@ -445,6 +452,7 @@ function city(group, track, rand, avoid) {
       trims.push({ x: o.x + ox * c + oz * sn, z: o.z - ox * sn + oz * c, y: h, sx, sy: 1, sz, rot, tint });
     }
   }
+  for (const mesh of mergeStatic(parts)) group.add(mesh);
   instance(group, [
     {
       geo: new THREE.BoxGeometry(1, 0.5, 1),
@@ -585,33 +593,26 @@ function grandstand(group, track, rand) {
   const seat = std(0x2b303a, { flatShading: false, roughness: 0.85 });
   const steel = new THREE.MeshStandardMaterial({ color: 0xb4bcc6, roughness: 0.4, metalness: 0.6 });
   const roofMat = new THREE.MeshStandardMaterial({ color: track.colors.wallA, roughness: 0.55, side: THREE.DoubleSide });
+  // muka tangga menghadap jalan: penonton sebagai tekstur, satu material untuk semua lantai
+  const tex = crowd.clone();
+  tex.repeat.set(LEN / 6, 1);
+  tex.needsUpdate = true;
+  const riser = new THREE.MeshStandardMaterial({ map: tex, roughness: 1 });
   const g = new THREE.Group();
 
   // lokal: X sepanjang trek, +Z menghadap jalan, deret naik ke arah -Z
+  const parts = [];
   const postSpots = [];
   for (let k = 0; k < TIERS; k++) {
     const h = STEP * (k + 1); // tinggi lantai tempat duduk
     const z = -k * ROW;       // sisi depan lantai ini
-    const tread = new THREE.Mesh(new THREE.PlaneGeometry(LEN, ROW), seat);
-    tread.rotation.x = -Math.PI / 2;
-    tread.position.set(0, h, z - ROW / 2);
-    g.add(tread);
-
-    // muka tangga menghadap jalan: penonton sebagai tekstur
-    const tex = crowd.clone();
-    tex.repeat.set(LEN / 6, 1);
-    tex.needsUpdate = true;
-    const riser = new THREE.Mesh(new THREE.PlaneGeometry(LEN, STEP), new THREE.MeshStandardMaterial({ map: tex, roughness: 1 }));
-    riser.position.set(0, h - STEP / 2, z);
-    g.add(riser);
-
+    parts.push({ geo: new THREE.PlaneGeometry(LEN, ROW), mat: seat, m: local(0, h, z - ROW / 2, -Math.PI / 2) }); // lantai
+    parts.push({ geo: new THREE.PlaneGeometry(LEN, STEP), mat: riser, m: local(0, h - STEP / 2, z) }); // muka tangga
     // pagar di tepi depan lantai
-    const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, LEN, 6), steel);
-    rail.rotation.z = Math.PI / 2;
-    rail.position.set(0, h + 0.9, z);
-    g.add(rail);
+    parts.push({ geo: new THREE.CylinderGeometry(0.035, 0.035, LEN, 6), mat: steel, m: local(0, h + 0.9, z, 0, 0, Math.PI / 2) });
     for (let x = -LEN / 2; x <= LEN / 2; x += 4) postSpots.push([x, h, z]);
   }
+  // tiang pagar tetap InstancedMesh: hanya bagian ini yang melempar bayangan (sama seperti sebelumnya)
   const posts = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.035, 0.035, 0.9, 5), steel, postSpots.length);
   const pm = new THREE.Matrix4();
   postSpots.forEach(([x, h, z], i) => posts.setMatrixAt(i, pm.makeTranslation(x, h + 0.45, z)));
@@ -620,18 +621,14 @@ function grandstand(group, track, rand) {
   // kanopi tipis dengan tiang ramping di depan (dekat jalan) dan di belakang
   const roofH = STEP * TIERS + 5.2;
   const depth = TIERS * ROW + 3;
-  const roof = new THREE.Mesh(new THREE.PlaneGeometry(LEN + 4, depth), roofMat);
-  roof.rotation.x = -Math.PI / 2;
-  roof.position.set(0, roofH, 1.2 - depth / 2);
-  g.add(roof);
+  parts.push({ geo: new THREE.PlaneGeometry(LEN + 4, depth), mat: roofMat, m: local(0, roofH, 1.2 - depth / 2, -Math.PI / 2) });
   const pole = new THREE.CylinderGeometry(0.14, 0.14, roofH, 6);
   for (const x of [-LEN / 2 + 0.6, 0, LEN / 2 - 0.6]) {
     for (const z of [0.6, -TIERS * ROW - 0.6]) {
-      const m = new THREE.Mesh(pole, steel);
-      m.position.set(x, roofH / 2, z);
-      g.add(m);
+      parts.push({ geo: pole, mat: steel, m: local(x, roofH / 2, z) });
     }
   }
+  for (const mesh of mergeStatic(parts)) g.add(mesh);
 
   const dist = track.halfWidth + 9;
   g.position.set(p.x + l.x * dist + t.x * 6, 0, p.z + l.z * dist + t.z * 6);
