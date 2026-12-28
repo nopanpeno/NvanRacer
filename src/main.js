@@ -13,7 +13,8 @@ import { readInput, clearInput } from './input.js';
 import { Sound } from './audio.js';
 import { Ui, loadLaps, loadModel, loadMap, loadMode, loadDuel } from './ui.js';
 import { DUEL_LEVELS } from './modes.js';
-import { GhostRecorder, ghostPose, loadGhost } from './ghost.js';
+import { GhostRecorder, RaceRecorder, RECORD_STEP, ghostPose, loadGhost } from './ghost.js';
+import { Effects } from './effects.js';
 import { TouchControls } from './touch.js';
 import { createPipeline } from './postfx.js';
 import { loadGraphics } from './graphics.js';
@@ -45,6 +46,9 @@ document.body.appendChild(renderer.domElement);
 const graphics = loadGraphics(isTouch);
 const pipeline = createPipeline(renderer, scene, camera, { msaa: isTouch ? 0 : 4 });
 pipeline.apply(graphics);
+// asap knalpot, debu Gurun, dan bekas ban. Di layar sentuh jumlahnya dikurangi (lihat effects.js)
+const fx = new Effects(scene, { touch: isTouch });
+fx.setParticles(graphics.partikel);
 
 const hemi = new THREE.HemisphereLight(0xffffff, 0x445544, 1.3);
 const sun = new THREE.DirectionalLight(0xffffff, 1.2);
@@ -119,6 +123,7 @@ function loadWorld(id) {
   });
 
   for (const bot of bots) bot.track = track;
+  fx.setMap(id);
 }
 loadWorld(selectedMap);
 
@@ -181,6 +186,23 @@ let ghost = null;       // { car, model }: mobil transparan
 let ghostData = null;   // jalur lap tercepat yang dimainkan ulang
 let ghostRec = null;
 let newGhost = false;   // ghost baru tersimpan di balapan ini
+let raceRec = null;     // rekam posisi pemain selama balapan, untuk tonton ulang
+let lastResult = null;  // isi layar hasil, dipakai lagi saat kembali dari tonton ulang
+
+// getaran kamera dan tabrakan (dipakai di loop)
+let shake = 0;                        // kekuatan getaran sekarang (unit dunia)
+const shakeOff = new THREE.Vector3(); // getaran yang sudah ditambahkan ke posisi kamera
+let wallTouch = false;                // sedang menempel tembok (getaran hanya saat mulai menempel)
+let carTouch = new Set();             // indeks mobil lain yang sedang bersentuhan dengan pemain
+
+// tonton ulang lap terakhir: rekaman, posisi putar, dan panjangnya
+let replayFrames = null;
+let replayT = 0;
+let replayLen = 0;
+
+function restoreBotVisibility() {
+  for (const b of bots) b.car.mesh.visible = activeBots.includes(b);
+}
 
 function makeGhostCar(model) {
   const g = new Car({ color: 0x9ad7ff, model });
@@ -237,6 +259,11 @@ function resetRace() {
   race = new Race(track.count, racers.length, totalLaps);
   raceLaps = [];
   bestAtStart = loadBest(selectedMap, selectedModel);
+  raceRec = new RaceRecorder();
+  fx.reset();
+  restoreBotVisibility();
+  wallTouch = false;
+  carTouch = new Set();
   setupGhost();
 }
 
@@ -273,9 +300,11 @@ function startRace(laps) {
   totalLaps = laps;
   sound.unlock();
   camera.clearViewOffset();
+  clearShake();
   resetRace();
   ui.hideMenu();
   ui.hideResult();
+  ui.hideReplay();
   ui.hidePause();
   ui.setPauseButton(true);
   hud.setVisible(true);
@@ -287,6 +316,7 @@ function startRace(laps) {
 
 function toMenu() {
   ui.hideResult();
+  ui.hideReplay();
   ui.hidePause();
   ui.setPauseButton(false);
   sound.resume();
@@ -303,7 +333,7 @@ function finishRace(now) {
   ui.setPauseButton(false);
   touch.setVisible(false);
   const raceBest = raceLaps.length ? Math.min(...raceLaps) : null;
-  ui.showResult({
+  lastResult = {
     mode,
     ghostTime: ghostData ? ghostData.time : null,
     newGhost,
@@ -313,8 +343,44 @@ function finishRace(now) {
     bestRaceLap: raceBest,
     best: loadBest(selectedMap, selectedModel),
     newRecord: raceBest != null && (bestAtStart == null || raceBest < bestAtStart),
-  });
+  };
+  ui.showResult(lastResult);
   sound.fanfare();
+}
+
+// tonton ulang: mobil pemain memutar rekaman lap terakhir, kamera di belakangnya
+function replayPose(t) {
+  const [x, z, h] = ghostPose({ frames: replayFrames }, t);
+  car.mesh.position.set(x, 0, z);
+  car.heading = h;
+  car.mesh.rotation.y = h;
+}
+
+function startReplay() {
+  if (state !== 'finished') return;
+  const rec = raceRec.lastLap();
+  if (rec.frames.length < 2) return;
+  replayFrames = rec.frames;
+  replayLen = rec.frames.length * RECORD_STEP;
+  replayT = 0;
+  state = 'replay';
+  clearShake();
+  fx.clearPuffs();
+  hud.setVisible(false);
+  ui.hideResult();
+  ui.showReplay();
+  // hanya mobil pemain yang diputar: bot dan ghost disembunyikan
+  for (const b of bots) b.car.mesh.visible = false;
+  if (ghost) ghost.car.mesh.visible = false;
+  replayPose(0);
+}
+
+function exitReplay() {
+  if (state !== 'replay') return;
+  state = 'finished';
+  ui.hideReplay();
+  restoreBotVisibility();
+  ui.showResult(lastResult);
 }
 
 function toggleSound() {
@@ -330,10 +396,15 @@ const ui = new Ui({
   muted: sound.muted,
   touch: touch.enabled,
   graphics,
-  onGraphicsChange: (s) => pipeline.apply(s),
+  onGraphicsChange: (s) => {
+    pipeline.apply(s);
+    fx.setParticles(s.partikel);
+  },
   onStart: startRace,
   onRetry: () => startRace(totalLaps),
   onMenu: toMenu,
+  onReplay: startReplay,
+  onReplayExit: exitReplay,
   onPause: pauseGame,
   onResume: resumeGame,
   onModelChange: (id) => {
@@ -364,6 +435,10 @@ const ui = new Ui({
 window.addEventListener('keydown', (e) => {
   if (e.repeat) return;
   if (e.code === 'KeyM') toggleSound();
+  if (state === 'replay') {
+    if (e.code === 'Escape') exitReplay(); // Esc saat tonton ulang kembali ke layar hasil
+    return;
+  }
   if (e.code === 'Escape' || e.code === 'KeyP') {
     if (state === 'paused') resumeGame();
     else pauseGame();
@@ -383,11 +458,26 @@ const camTarget = new THREE.Vector3();
 const camPos = new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0);
 
+// getaran kamera: tabrakan memberi getaran sebentar yang cepat hilang
+function addShake(amount) {
+  shake = Math.min(0.5, Math.max(shake, amount));
+}
+
+function clearShake() {
+  camera.position.sub(shakeOff);
+  shakeOff.set(0, 0, 0);
+  shake = 0;
+}
+
 function updateCamera(dt) {
   followSun(car.mesh.position);
   camPos.copy(camOffset).applyAxisAngle(UP, car.heading).add(car.mesh.position);
+  camera.position.sub(shakeOff); // buang getaran frame sebelumnya, lalu gerak halus seperti biasa
   const k = 1 - Math.exp(-5 * dt); // gerak halus, tidak tergantung FPS
   camera.position.lerp(camPos, k);
+  shake *= Math.exp(-12 * dt); // hilang dalam sekitar 0.3 detik
+  shakeOff.set((Math.random() * 2 - 1) * shake, (Math.random() * 2 - 1) * shake, 0);
+  camera.position.add(shakeOff);
   camTarget.copy(car.mesh.position);
   camTarget.y += 1;
   camera.lookAt(camTarget);
@@ -397,6 +487,8 @@ function updateCamera(dt) {
 function menuCamera(seconds) {
   const a = seconds * 0.35;
   const c = car.mesh.position;
+  shakeOff.set(0, 0, 0); // posisi kamera ditulis ulang di sini, jadi getaran lama dibuang
+  shake = 0;
   camera.position.set(c.x + Math.cos(a) * 7.5, 2.6, c.z + Math.sin(a) * 7.5);
   camera.lookAt(c.x, 0.7, c.z);
 
@@ -438,6 +530,16 @@ renderer.setAnimationLoop(() => {
     return;
   }
 
+  // tonton ulang: posisi mobil pemain diambil dari rekaman, tanpa fisika dan tanpa bot
+  if (state === 'replay') {
+    replayT = Math.min(replayT + dt, replayLen);
+    replayPose(replayT);
+    sound.setEngine(0, false);
+    updateCamera(dt);
+    pipeline.render();
+    return;
+  }
+
   if (state === 'countdown') {
     countdown -= dt;
     const n = Math.ceil(countdown);
@@ -461,17 +563,36 @@ renderer.setAnimationLoop(() => {
   // pemain hanya bisa gas saat balapan. Setelah finis: rem sendiri.
   const input = state === 'racing' ? readInput() : { throttle: 0, steer: 0, brake: state === 'finished' };
   car.update(dt, input);
-  track.constrain(car, dt);
+  // getaran saat mulai menempel tembok. Kecepatan dicatat sebelum gesekan tembok memperlambat mobil.
+  const spdBeforeWall = Math.abs(car.speed);
+  const hitWall = track.constrain(car, dt);
+  if (hitWall && !wallTouch) addShake(0.1 + 0.3 * Math.min(1, spdBeforeWall / car.maxSpeed));
+  wallTouch = hitWall;
   if (state === 'racing' || state === 'finished') for (const bot of activeBots) bot.update(dt);
-  separate(racers);
+  // getaran saat mulai bersentuhan dengan mobil lain (bot)
+  const contacts = separate(racers);
+  const touchNow = new Set();
+  for (const [a, b] of contacts) {
+    if (a !== 0 && b !== 0) continue;
+    const other = a === 0 ? b : a;
+    touchNow.add(other);
+    if (!carTouch.has(other)) {
+      const s = Math.abs(car.speed) + Math.abs(racers[other].speed);
+      if (s > 3) addShake(0.08 + 0.25 * Math.min(1, s / 50));
+    }
+  }
+  carTouch = touchNow;
 
+  let nearIdx = 0; // titik trek terdekat mobil pemain, dipakai debu Gurun
   if (state === 'racing') {
     const idx = track.nearest(car.mesh.position.x, car.mesh.position.z);
+    nearIdx = idx;
     const event = timer.update(dt, idx, Math.abs(car.speed) > 0.5);
     if (event === 'lap') {
       raceLaps.push(timer.lastLap);
       sound.beep(660, 0.12);
     }
+    raceRec.update(dt, car, timer.lapStart); // penanda awal lap dari timer, lihat ghost.js
     if (ghostRec) {
       const saved = ghostRec.update(timer, event, car);
       if (saved) {
@@ -496,6 +617,7 @@ renderer.setAnimationLoop(() => {
   }
 
   sound.setEngine(Math.min(Math.abs(car.speed) / car.maxSpeed, 1), state === 'racing' || state === 'countdown');
+  fx.update(dt, { car, track, racing: state === 'racing', throttle: input.throttle, nearIdx });
   updateCamera(dt);
   hud.update(
     Math.round(Math.abs(car.speed) * 3.6),

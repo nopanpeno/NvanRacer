@@ -38,6 +38,7 @@ export class Car {
     this.steerVis = 0;
     this.roll = 0;
     this.pitch = 0;
+    this.slide = 0;    // perkiraan geser samping (m/s2): kecepatan x laju belok. Dipakai bekas ban.
 
     this.mesh = new THREE.Group();
 
@@ -106,7 +107,10 @@ export class Car {
     // belok: makin pelan, makin kecil belokan. Mundur belok terbalik.
     const speedFactor = Math.min(Math.abs(this.speed) / 8, 1);
     const dir = this.speed >= 0 ? 1 : -1;
-    this.heading += input.steer * h.turn * speedFactor * dir * dt;
+    const yaw = input.steer * h.turn * speedFactor * dir; // laju belok, rad/detik
+    this.heading += yaw * dt;
+    // fisika ini tidak punya slip sungguhan. Geser samping dihitung dari belokan cepat, untuk bekas ban saja.
+    this.slide = Math.abs(this.speed * yaw);
 
     // geser maju
     this.mesh.position.x -= Math.sin(this.heading) * this.speed * dt;
