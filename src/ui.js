@@ -6,6 +6,7 @@ import { MAPS, MAP_IDS } from './maps.js';
 import { MODES, MODE_IDS, DUEL_LEVELS, DUEL_IDS } from './modes.js';
 import { PRESETS, PRESET_IDS, EFFECTS, matchPreset, saveGraphics } from './graphics.js';
 import { KEJ_POINTS } from './kejuaraan.js';
+import { WEATHER, WEATHER_IDS, saveWeather } from './weather.js';
 
 const LAPS_KEY = 'nvanracer.laps';
 const MODEL_KEY = 'nvanracer.model';
@@ -155,7 +156,7 @@ function standingRow(r) {
 }
 
 export class Ui {
-  constructor({ laps, model, map, mode, duel, kej, muted, touch, graphics, onGraphicsChange, onStart, onRetry, onMenu, onReplay, onReplayExit, onPause, onResume, onModelChange, onMapChange, onModeChange, onDuelChange, onToggleSound, onKejNext, onKejNew, onKejReset, progres, onGarageBuy, onGarageUnlock, onGarageReset }) {
+  constructor({ laps, model, map, mode, duel, kej, weather, onWeatherChange, muted, touch, graphics, onGraphicsChange, onStart, onRetry, onMenu, onReplay, onReplayExit, onPause, onResume, onModelChange, onMapChange, onModeChange, onDuelChange, onToggleSound, onKejNext, onKejNew, onKejReset, progres, onGarageBuy, onGarageUnlock, onGarageReset }) {
     this.progres = progres;
     document.head.append(el('style', { textContent: CSS }));
     this.laps = laps;
@@ -191,6 +192,23 @@ export class Ui {
     const modeGroup = el('div', { className: 'nr-group' }, this.modeButtons);
     modeGroup.setAttribute('role', 'group');
     modeGroup.setAttribute('aria-labelledby', 'nr-mode-label');
+
+    // cuaca: cerah atau hujan. Berlaku untuk semua balapan, termasuk Kejuaraan
+    this.weatherButtons = WEATHER_IDS.map((id) => {
+      const b = el('button', { className: 'nr-btn', type: 'button', textContent: WEATHER[id].label });
+      b.setAttribute('aria-pressed', String(id === weather));
+      b.addEventListener('click', () => {
+        saveWeather(id);
+        this.setWeather(id);
+        onWeatherChange(id);
+      });
+      return b;
+    });
+    const weatherLabel = el('span', { className: 'nr-label', id: 'nr-weather-label', textContent: 'Cuaca' });
+    const weatherGroup = el('div', { className: 'nr-group' }, this.weatherButtons);
+    weatherGroup.setAttribute('role', 'group');
+    weatherGroup.setAttribute('aria-labelledby', 'nr-weather-label');
+    this.weatherBlurb = el('p', { className: 'nr-label', textContent: WEATHER[weather].intro });
 
     // tingkat lawan, hanya di Duel
     this.duelButtons = DUEL_IDS.map((id) => {
@@ -343,6 +361,7 @@ export class Ui {
         this.intro,
         this.bestRow,
         el('div', {}, [modeLabel, modeGroup]),
+        el('div', {}, [weatherLabel, weatherGroup, this.weatherBlurb]),
         this.duelBox,
         this.kejBox,
         this.mapBox,
@@ -427,6 +446,12 @@ export class Ui {
 
     document.body.append(this.menu, this.graphicsPanel, this.garage.panel, this.count, this.result, this.kejPanel, this.replayBar, this.pauseBtn, this.pause);
     this.setKej(kej);
+  }
+
+  // ganti cuaca di menu: tombol aktif dan teks penjelasannya
+  setWeather(id) {
+    this.weatherBlurb.textContent = WEATHER[id].intro;
+    this.weatherButtons.forEach((x, i) => x.setAttribute('aria-pressed', String(WEATHER_IDS[i] === id)));
   }
 
   // ganti mode di menu: teks pengantar, tombol aktif, pilihan tingkat Duel, dan bagian Kejuaraan

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { MODELS, TAIL_IDLE, TAIL_BRAKE } from './models.js';
 import { disposeTree } from './util.js';
+import { WET_TURN, WET_TOP } from './weather.js';
 
 // Fisika palsu: mobil geser maju sesuai arah, belok sesuai sudut.
 const MAX_REVERSE = 12;
@@ -47,6 +48,7 @@ export class Car {
     this.slide = 0;    // perkiraan geser samping (m/s2): kecepatan x laju belok. Dipakai bekas ban.
     this.boostT = 0;   // sisa dorongan (detik)
     this.slowT = 0;    // sisa melambat karena rudal (detik)
+    this.wet = false;  // aspal basah saat hujan: belok dan laju batas sedikit turun (lihat weather.js)
     this.slipT = 0;    // sisa kehilangan cengkeram karena oli (detik)
     this.slipKick = 0; // putaran total (rad) selama kehilangan cengkeram
 
@@ -114,6 +116,7 @@ export class Car {
     let top = this.maxSpeed;
     if (this.boostT > 0) top *= BOOST_TOP;
     if (this.slowT > 0) top *= SLOW_TOP;
+    if (this.wet) top *= WET_TOP;
     return top;
   }
 
@@ -162,7 +165,7 @@ export class Car {
     // belok: makin pelan, makin kecil belokan. Mundur belok terbalik.
     const speedFactor = Math.min(Math.abs(this.speed) / 8, 1);
     const dir = this.speed >= 0 ? 1 : -1;
-    const yaw = steer * h.turn * speedFactor * dir; // laju belok, rad/detik
+    const yaw = steer * h.turn * speedFactor * dir * (this.wet ? WET_TURN : 1); // laju belok, rad/detik
     this.heading += yaw * dt;
     // fisika ini tidak punya slip sungguhan. Geser samping dihitung dari belokan cepat, untuk bekas ban saja.
     this.slide = Math.abs(this.speed * yaw);

@@ -20,6 +20,8 @@ import { Effects } from './effects.js';
 import { TouchControls } from './touch.js';
 import { createPipeline } from './postfx.js';
 import { loadGraphics } from './graphics.js';
+import { Rain } from './rain.js';
+import { loadWeather, rainSky, setRoadWet } from './weather.js';
 import { compensateToneMapping } from './tone.js';
 import { loadProgres, saveProgres, playerStats, isOwned, buyUpgrade, unlock, resetProgres, payout } from './progres.js';
 
@@ -54,6 +56,10 @@ pipeline.apply(graphics);
 // asap knalpot, debu Gurun, dan bekas ban. Di layar sentuh jumlahnya dikurangi (lihat effects.js)
 const fx = new Effects(scene, { touch: isTouch });
 fx.setParticles(graphics.partikel);
+// hujan: partikel tetes dan jalan basah. Grafis Rendah memakai tetes lebih sedikit.
+const rain = new Rain(scene);
+rain.setDensity(graphics.partikel ? 1 : 0.35);
+let weather = loadWeather(); // cerah atau hujan, dipilih di menu
 
 const hemi = new THREE.HemisphereLight(0xffffff, 0x445544, 1.3);
 const sun = new THREE.DirectionalLight(0xffffff, 1.2);
@@ -80,6 +86,8 @@ let prefMap = selectedMap; // map pilihan pemain di menu. Di Kejuaraan map ikut 
 let track = null;
 let world = null;
 let skyGroup = null;
+let skyBase = null; // warna langit dari map (sudah dikoreksi tone mapping), sebelum cuaca
+let skyTheme = null;
 
 function loadWorld(id) {
   if (world) {
@@ -111,11 +119,9 @@ function loadWorld(id) {
   // langit dan kabut ikut kena tone mapping di pipa pasca-proses, jadi warnanya dibalik dulu
   // supaya tampilannya tetap sama seperti warna yang dirancang di maps.js
   const skyRaw = new THREE.Color(th.sky);
-  const sky = compensateToneMapping([skyRaw.r, skyRaw.g, skyRaw.b]);
-  scene.background.setRGB(sky[0], sky[1], sky[2], THREE.LinearSRGBColorSpace);
-  scene.fog.color.setRGB(sky[0], sky[1], sky[2], THREE.LinearSRGBColorSpace);
-  scene.fog.near = th.fogNear;
-  scene.fog.far = th.fogFar;
+  skyBase = compensateToneMapping([skyRaw.r, skyRaw.g, skyRaw.b]);
+  skyTheme = th;
+  paintSky();
   hemi.color.set(th.hemiSky);
   hemi.groundColor.set(th.hemiGround);
   hemi.intensity = th.hemiIntensity * 0.75; // isi lebih tipis, supaya bayangan matahari terlihat
@@ -131,6 +137,40 @@ function loadWorld(id) {
 
   for (const bot of bots) bot.track = track;
   fx.setMap(id);
+  paintWorld(); // jalan basah sesuai cuaca yang dipilih, juga untuk map baru
+}
+
+// langit dan kabut sesuai cuaca. Hujan: lebih kelabu, gelap, dan kabut lebih dekat.
+function paintSky() {
+  const wet = weather === 'hujan';
+  const sky = wet ? rainSky(skyBase) : skyBase;
+  scene.background.setRGB(sky[0], sky[1], sky[2], THREE.LinearSRGBColorSpace);
+  scene.fog.color.setRGB(sky[0], sky[1], sky[2], THREE.LinearSRGBColorSpace);
+  scene.fog.near = wet ? skyTheme.fogNear * 0.7 : skyTheme.fogNear;
+  scene.fog.far = wet ? skyTheme.fogFar * 0.7 : skyTheme.fogFar;
+  // kubah langit ikut diredupkan (warnanya dari titik-titik langit, jadi dikali warna abu-abu)
+  skyGroup?.traverse((o) => {
+    if (o.material?.vertexColors) o.material.color.setRGB(...(wet ? [0.74, 0.77, 0.82] : [1, 1, 1]));
+  });
+}
+
+// jalan: basah atau kering. Dipanggil saat map baru dan saat cuaca berganti.
+function paintWorld() {
+  const wet = weather === 'hujan';
+  world?.traverse((o) => {
+    if (o.isMesh && o.material?.userData?.road) setRoadWet(o.material, wet);
+  });
+  paintSky();
+}
+
+// cuaca berganti (dari menu): partikel hujan, jalan, langit, dan laju mobil pemain serta bot
+function applyWeather(id) {
+  weather = id;
+  const wet = id === 'hujan';
+  rain.setOn(wet);
+  car.wet = wet;
+  for (const b of bots) b.car.wet = wet;
+  paintWorld();
 }
 // kotak, oli, dan rudal. Dibuat sebelum loadWorld karena loadWorld meletakkan kotak di trek
 const items = new Items(scene);
@@ -169,6 +209,7 @@ bots.push(
   placeOnGrid(bots[i].car, slot);
   scene.add(bots[i].car.mesh);
 });
+applyWeather(weather); // mobil pemain dan bot ikut cuaca yang tersimpan
 
 // ---- mode: Balapan (3 bot), Time Trial (sendirian + ghost), Duel (1 bot, tingkat dipilih), Kejuaraan (4 ronde) ----
 let mode = loadMode();
@@ -502,9 +543,12 @@ const ui = new Ui({
   muted: sound.muted,
   touch: touch.enabled,
   graphics,
+  weather,
+  onWeatherChange: (id) => applyWeather(id),
   onGraphicsChange: (s) => {
     pipeline.apply(s);
     fx.setParticles(s.partikel);
+    rain.setDensity(s.partikel ? 1 : 0.35);
   },
   onStart: (laps) => (mode === 'kejuaraan' ? startKejuaraan() : startRace(laps)),
   onRetry: () => (mode === 'kejuaraan' ? startKejRound() : startRace(totalLaps)),
@@ -813,6 +857,7 @@ renderer.setAnimationLoop(() => {
 
   sound.setEngine(Math.min(Math.abs(car.speed) / car.maxSpeed, 1), state === 'racing' || state === 'countdown');
   fx.update(dt, { car, track, racing: state === 'racing', throttle: input.throttle, nearIdx });
+  rain.update(dt, car.mesh.position);
   updateCamera(dt);
   hud.update(
     Math.round(Math.abs(car.speed) * 3.6),
