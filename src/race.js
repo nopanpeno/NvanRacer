@@ -80,6 +80,15 @@ export class Race {
     return this.finished.indexOf(i) + 1;
   }
 
+  // urutan lengkap: yang sudah finis (sesuai waktu finis), lalu yang belum finis menurut jarak tempuh
+  finalOrder(progresses) {
+    const rest = progresses
+      .map((_, i) => i)
+      .filter((i) => !this.hasFinished(i))
+      .sort((a, b) => progresses[b].value - progresses[a].value);
+    return [...this.finished, ...rest];
+  }
+
   // nomor lap yang sedang dijalani, 1..totalLaps
   lapOf(progress) {
     const lap = Math.floor(Math.max(0, progress.value) / this.n) + 1;

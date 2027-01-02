@@ -13,7 +13,7 @@ Game balap 3D di browser. Lawan 3 bot, kejar lap tercepat, dan pecahkan rekormu 
 ## Fitur
 
 - 4 map dengan bentuk trek dan suasana yang beda
-- 3 mode: Balapan (lawan 3 bot), Time Trial (sendirian, ada ghost lap tercepat), Duel (satu lawan satu, lawan Mudah/Sedang/Sulit)
+- 4 mode: Balapan (lawan 3 bot), Time Trial (sendirian, ada ghost lap tercepat), Duel (satu lawan satu, lawan Mudah/Sedang/Sulit), dan Kejuaraan (4 balapan berurutan di 4 map, 3 lap tiap ronde, poin per posisi finis, klasemen di antara ronde, progres tersimpan di browser)
 - Grafik lebih realistis: tone mapping film, bayangan matahari yang ikut mobil pemain, pantulan lingkungan, dan cat mobil berlapis clear coat. HP memakai bayangan lebih kecil
 - Efek cahaya: lampu depan, lampu rem, dan jendela malam bersinar (bloom). Preset Tinggi menambah kontak bayangan di sudut tembok dan bawah mobil (ambient occlusion). Aspal punya relief dan kekasaran yang bervariasi, dan tepi mobil diberi cahaya biru tipis
 - Pantulan jalan dan laut: mobil dan lingkungan tercermin di aspal basah dan permukaan laut (planar reflection). Efek ini ikut preset Tinggi
@@ -96,13 +96,14 @@ src/
   track.js     membangun jalan, tembok, garis start, gerbang. Menjaga mobil tetap di jalan
   openings.js  memilih celah tembok otomatis dari bentuk trek
   modes.js     daftar mode dan tingkat lawan Duel
+  kejuaraan.js urutan map Kejuaraan, poin, klasemen, dan progres tersimpan
   ghost.js     rekam dan putar ulang lap tercepat (Time Trial) dan lap terakhir (Tonton ulang)
   effects.js   asap knalpot, debu Gurun, dan bekas ban (pool tetap)
   scenery.js   hiasan tiap map: tanah, pohon, kaktus, gedung, tribun, langit
   models.js    bentuk dan cara kendali tiap model mobil
   car.js       gerak mobil, putaran roda, kemiringan badan
   bot.js       bot lawan: ikut garis trek dan melambat sebelum tikungan
-  race.js      posisi balapan, urutan finis, mobil saling dorong
+  race.js      posisi balapan, urutan finis (termasuk urutan akhir ronde), mobil saling dorong
   lap.js       hitung lap, waktu, rekor tersimpan
   input.js     keyboard dan tombol sentuh jadi satu masukan
   touch.js     tombol sentuh di layar

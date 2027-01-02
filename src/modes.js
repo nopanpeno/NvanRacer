@@ -1,8 +1,10 @@
 // Mode permainan. Balapan = lawan 3 bot. Time Trial = sendirian dengan ghost. Duel = satu lawan satu.
+// Kejuaraan = 4 balapan berurutan dengan poin (lihat kejuaraan.js).
 export const MODES = {
   balapan: { label: 'Balapan', intro: 'Lawan 3 bot. Kejar lap tercepat.' },
   timetrial: { label: 'Time Trial', intro: 'Sendirian. Kejar lap tercepat dan bayangan (ghost) lap terbaikmu.' },
   duel: { label: 'Duel', intro: 'Satu lawan satu. Pilih seberapa cepat lawanmu.' },
+  kejuaraan: { label: 'Kejuaraan', intro: '4 balapan berurutan: Sirkuit, Gurun, Kota Malam, lalu Pantai. Tiap ronde 3 lap melawan 3 bot. Kumpulkan poin.' },
 };
 export const MODE_IDS = Object.keys(MODES);
 
