@@ -64,6 +64,12 @@ export class Car {
     this.setModel(model);
   }
 
+  // ganti model dan statistik sekaligus (dipakai untuk upgrade pemain). stats null = bawaan model
+  configure(model, stats = null) {
+    this.fixed = stats ? { maxSpeed: stats.maxSpeed, handling: stats.handling } : {};
+    this.setModel(model);
+  }
+
   setModel(model) {
     if (this.body) {
       this.mesh.remove(this.body);

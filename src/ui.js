@@ -1,5 +1,7 @@
 import { formatTime } from './lap.js';
 import { MODELS, MODEL_IDS } from './models.js';
+import { Garage } from './garage.js';
+import { isOwned } from './progres.js';
 import { MAPS, MAP_IDS } from './maps.js';
 import { MODES, MODE_IDS, DUEL_LEVELS, DUEL_IDS } from './modes.js';
 import { PRESETS, PRESET_IDS, EFFECTS, matchPreset, saveGraphics } from './graphics.js';
@@ -153,7 +155,8 @@ function standingRow(r) {
 }
 
 export class Ui {
-  constructor({ laps, model, map, mode, duel, kej, muted, touch, graphics, onGraphicsChange, onStart, onRetry, onMenu, onReplay, onReplayExit, onPause, onResume, onModelChange, onMapChange, onModeChange, onDuelChange, onToggleSound, onKejNext, onKejNew, onKejReset }) {
+  constructor({ laps, model, map, mode, duel, kej, muted, touch, graphics, onGraphicsChange, onStart, onRetry, onMenu, onReplay, onReplayExit, onPause, onResume, onModelChange, onMapChange, onModeChange, onDuelChange, onToggleSound, onKejNext, onKejNew, onKejReset, progres, onGarageBuy, onGarageUnlock, onGarageReset }) {
+    this.progres = progres;
     document.head.append(el('style', { textContent: CSS }));
     this.laps = laps;
     this.mode = mode;
@@ -247,6 +250,7 @@ export class Ui {
       });
       return b;
     });
+    this.refreshModelLocks();
     const modelLabel = el('span', { className: 'nr-label', id: 'nr-model-label', textContent: 'Model mobil' });
     const modelGroup = el('div', { className: 'nr-group' }, this.modelButtons);
     modelGroup.setAttribute('role', 'group');
@@ -328,6 +332,11 @@ export class Ui {
     this.mapBox = el('div', { hidden: mode === 'kejuaraan' }, [mapLabel, mapGroup, this.mapBlurb]);
     this.lapBox = el('div', { hidden: mode === 'kejuaraan' }, [lapLabel, lapGroup]);
 
+    // ---- garasi: upgrade mobil dan model Rally ----
+    this.garage = new Garage({ onBuy: onGarageBuy, onUnlock: onGarageUnlock, onReset: onGarageReset });
+    this.garageBtn = el('button', { className: 'nr-btn', type: 'button', textContent: 'Garasi' });
+    this.garageBtn.addEventListener('click', () => this.showGarage());
+
     this.menu = el('div', { className: 'nr-overlay nr-menu' }, [
       el('div', { className: 'nr-panel' }, [
         el('h1', { textContent: 'NvanRacer' }),
@@ -342,6 +351,7 @@ export class Ui {
         this.startBtn,
         this.soundBtn,
         this.graphicsBtn,
+        this.garageBtn,
         el('p', { className: 'nr-label', textContent: touch
             ? 'Tahan tombol di layar: panah untuk belok, GAS untuk maju, REM untuk rem dan mundur.'
             : 'Panah atau WASD untuk gas dan belok. Spasi untuk rem. M untuk suara.' }),
@@ -415,7 +425,7 @@ export class Ui {
     this.pause.setAttribute('role', 'dialog');
     this.pause.setAttribute('aria-label', 'Jeda');
 
-    document.body.append(this.menu, this.graphicsPanel, this.count, this.result, this.kejPanel, this.replayBar, this.pauseBtn, this.pause);
+    document.body.append(this.menu, this.graphicsPanel, this.garage.panel, this.count, this.result, this.kejPanel, this.replayBar, this.pauseBtn, this.pause);
     this.setKej(kej);
   }
 
@@ -522,6 +532,31 @@ export class Ui {
     this.onGraphicsChange(this.graphics);
   }
 
+  // progres berubah (koin, upgrade, model terbuka): perbarui garasi dan label model
+  setProgres(progres) {
+    this.progres = progres;
+    this.garage.refresh(progres);
+    this.refreshModelLocks();
+  }
+
+  showGarage(model = null) {
+    this.garage.open(this.progres, model);
+  }
+
+  refreshModelLocks() {
+    this.modelButtons.forEach((b, i) => {
+      const id = MODEL_IDS[i];
+      b.textContent = MODELS[id].label + (isOwned(this.progres, id) ? '' : ' (terkunci)');
+    });
+  }
+
+  // pilih model dari luar (misalnya setelah model terkunci ditolak)
+  setModelSelected(id) {
+    saveModel(id);
+    this.blurb.textContent = MODELS[id].blurb;
+    this.modelButtons.forEach((x, i) => x.setAttribute('aria-pressed', String(MODEL_IDS[i] === id)));
+  }
+
   showGraphics() {
     this.graphicsPanel.hidden = false;
     this.presetButtons[0].focus();
@@ -537,7 +572,7 @@ export class Ui {
     this.count.textContent = text ?? '';
   }
 
-  showResult({ mode = 'balapan', place, total, raceTime, bestRaceLap, best, newRecord, ghostTime = null, newGhost = false }) {
+  showResult({ mode = 'balapan', place, total, raceTime, bestRaceLap, best, newRecord, ghostTime = null, newGhost = false, koin = 0, koinTotal = 0 }) {
     if (mode === 'timetrial') this.resultTitle.textContent = 'Selesai!';
     else if (mode === 'duel') this.resultTitle.textContent = place === 1 ? 'Menang!' : 'Kalah';
     else this.resultTitle.textContent = place === 1 ? 'Juara 1!' : `Posisi ${place} dari ${total}`;
@@ -547,6 +582,7 @@ export class Ui {
       ['Lap tercepat balapan', formatTime(bestRaceLap)],
       ['Rekor lap', formatTime(best)],
       ...(mode === 'timetrial' ? [['Ghost', formatTime(ghostTime)]] : []),
+      ...(koin > 0 ? [['Koin didapat', `+${koin}`], ['Total koin', String(koinTotal)]] : []),
     ];
     for (const [label, value] of rows) {
       this.resultRows.append(el('div', { className: 'nr-row' }, [el('span', { textContent: label }), el('span', { textContent: value })]));
