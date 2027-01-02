@@ -1,4 +1,4 @@
-import { touchState } from './input.js';
+import { touchState, pressItem } from './input.js';
 
 const CSS = `
 .nr-touch{position:fixed;left:0;right:0;bottom:0;display:flex;justify-content:space-between;align-items:flex-end;
@@ -11,9 +11,10 @@ const CSS = `
   touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
 .nr-tbtn.nr-big{width:104px;height:104px;font-size:20px}
 .nr-tbtn.nr-on{background:rgba(230,57,70,.8);border-color:#fff}
+.nr-tbtn.nr-item{width:64px;height:64px;font-size:14px}
 `;
 
-// Tombol di layar untuk HP: kiri/kanan di kiri bawah, GAS dan REM di kanan bawah.
+// Tombol di layar untuk HP: kiri/kanan di kiri bawah, GAS dan REM di kanan bawah, ITEM di atas keduanya.
 // Pakai pointer events, jadi banyak jari sekaligus bisa (belok sambil gas).
 export class TouchControls {
   constructor() {
@@ -35,7 +36,7 @@ export class TouchControls {
     steerGroup.append(left, right);
     const pedalGroup = document.createElement('div');
     pedalGroup.className = 'nr-tgroup nr-col';
-    pedalGroup.append(gas, brake);
+    pedalGroup.append(this.itemButton(), gas, brake);
     this.root.append(steerGroup, pedalGroup);
     document.body.append(this.root);
 
@@ -73,6 +74,21 @@ export class TouchControls {
     b.addEventListener('contextmenu', (e) => e.preventDefault());
     this.buttons = this.buttons || [];
     this.buttons.push([b, key]);
+    return b;
+  }
+
+  // tombol item: satu tekan = pakai item (tidak ditahan seperti GAS dan REM)
+  itemButton() {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'nr-tbtn nr-item';
+    b.textContent = 'ITEM';
+    b.setAttribute('aria-label', 'Pakai item');
+    b.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      pressItem();
+    });
+    b.addEventListener('contextmenu', (e) => e.preventDefault());
     return b;
   }
 
