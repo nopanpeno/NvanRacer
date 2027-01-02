@@ -751,7 +751,17 @@ renderer.setAnimationLoop(() => {
   const hitWall = track.constrain(car, dt);
   if (hitWall && !wallTouch) addShake(0.1 + 0.3 * Math.min(1, spdBeforeWall / car.maxSpeed));
   wallTouch = hitWall;
-  if (state === 'racing' || state === 'finished') for (const bot of activeBots) bot.update(dt);
+  if (state === 'racing' || state === 'finished') {
+    // penyesuaian jarak ringan (±3%): bot yang tertinggal jauh sedikit dipercepat, yang jauh di depan sedikit diperlambat
+    if (state === 'racing' && progress) {
+      activeBots.forEach((bot, k) => {
+        const lead = progress[0].value;
+        const gap = (progress[k + 1]?.value ?? lead) - lead; // positif = bot di depan pemain
+        bot.rubber = gap < -0.3 * track.count ? 1.03 : gap > 0.3 * track.count ? 0.97 : 1;
+      });
+    }
+    for (const bot of activeBots) bot.update(dt, racers);
+  }
   // getaran saat mulai bersentuhan dengan mobil lain (bot)
   const contacts = separate(racers);
   const touchNow = new Set();
