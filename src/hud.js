@@ -37,7 +37,8 @@ export class Hud {
   }
 
   // mode 'timetrial': tanpa posisi, ada waktu ghost (ghostTime, atau null kalau belum ada)
-  update(speedKmh, timer, nowMs, place, total, lap, totalLaps, mode = 'balapan', ghostTime = null) {
+  // ronde: teks nomor ronde Kejuaraan (null di mode lain)
+  update(speedKmh, timer, nowMs, place, total, lap, totalLaps, mode = 'balapan', ghostTime = null, ronde = null) {
     this.speed.textContent = `${speedKmh} km/j`;
 
     if (timer.newBest) {
@@ -48,6 +49,7 @@ export class Hud {
 
     this.laps.innerHTML = '';
     const rows = [
+      ...(ronde ? [[ronde, '']] : []),
       ...(mode === 'timetrial' ? [] : [[`POSISI ${place}/${total}`, '']]),
       [`LAP ${lap}/${totalLaps}`, ''],
       ['Waktu', formatTime(timer.current)],

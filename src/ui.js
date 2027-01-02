@@ -3,6 +3,7 @@ import { MODELS, MODEL_IDS } from './models.js';
 import { MAPS, MAP_IDS } from './maps.js';
 import { MODES, MODE_IDS, DUEL_LEVELS, DUEL_IDS } from './modes.js';
 import { PRESETS, PRESET_IDS, EFFECTS, matchPreset, saveGraphics } from './graphics.js';
+import { KEJ_POINTS } from './kejuaraan.js';
 
 const LAPS_KEY = 'nvanracer.laps';
 const MODEL_KEY = 'nvanracer.model';
@@ -100,6 +101,9 @@ const CSS = `
 .nr-panel p{margin:0;color:#c9d2da;line-height:1.4}
 .nr-row{display:flex;justify-content:space-between;gap:12px}
 .nr-row span:last-child{font-variant-numeric:tabular-nums;font-weight:700}
+.nr-row[hidden]{display:none}
+.nr-kej{display:flex;flex-direction:column;gap:8px}
+.nr-kej[hidden]{display:none}
 .nr-label{font-size:14px;color:#c9d2da}
 .nr-group{display:flex;gap:8px;margin-top:6px}
 .nr-btn{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid #3a4652;background:#1d252c;
@@ -135,13 +139,29 @@ function el(tag, props = {}, children = []) {
   return node;
 }
 
+// teks tombol mulai di mode Kejuaraan, sesuai progres
+function kejStartLabel(v) {
+  if (v.done) return 'Mulai kejuaraan baru';
+  return v.started ? `Lanjut ronde ${v.round + 1} dari ${v.rounds.length}` : 'Mulai Kejuaraan';
+}
+
+// satu baris klasemen: titik warna pembalap, posisi, nama, lalu poin
+function standingRow(r) {
+  const dot = el('span', { style: `display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px;background:${r.color}` });
+  const name = el('span', {}, [dot, document.createTextNode(`${r.place}. ${r.name}`)]);
+  return el('div', { className: 'nr-row' }, [name, el('span', { textContent: `${r.points} poin` })]);
+}
+
 export class Ui {
-  constructor({ laps, model, map, mode, duel, muted, touch, graphics, onGraphicsChange, onStart, onRetry, onMenu, onReplay, onReplayExit, onPause, onResume, onModelChange, onMapChange, onModeChange, onDuelChange, onToggleSound }) {
+  constructor({ laps, model, map, mode, duel, kej, muted, touch, graphics, onGraphicsChange, onStart, onRetry, onMenu, onReplay, onReplayExit, onPause, onResume, onModelChange, onMapChange, onModeChange, onDuelChange, onToggleSound, onKejNext, onKejNew, onKejReset }) {
     document.head.append(el('style', { textContent: CSS }));
     this.laps = laps;
+    this.mode = mode;
+    this.kej = kej;
 
     // ---- menu ----
     this.bestText = el('span', { textContent: '--:--.---' });
+    this.bestRow = el('div', { className: 'nr-row', hidden: mode === 'kejuaraan' }, [el('span', { textContent: 'Lap terbaik (map dan model ini)' }), this.bestText]);
     this.lapButtons = LAP_CHOICES.map((n) => {
       const b = el('button', { className: 'nr-btn', type: 'button', textContent: String(n) });
       b.setAttribute('aria-pressed', String(n === laps));
@@ -186,6 +206,34 @@ export class Ui {
     duelGroup.setAttribute('aria-labelledby', 'nr-duel-label');
     this.duelBox = el('div', { hidden: mode !== 'duel' }, [duelLabel, duelGroup]);
 
+    // mode Kejuaraan: jadwal ronde, poin pemain, dan mulai ulang (harus dikonfirmasi)
+    this.kejRounds = el('div', { style: 'display:flex;flex-direction:column;gap:6px' });
+    this.kejSum = el('p', { className: 'nr-label' });
+    this.kejResetBtn = el('button', { className: 'nr-btn', type: 'button', textContent: 'Mulai ulang kejuaraan' });
+    this.kejResetBtn.addEventListener('click', () => {
+      this.kejConfirm.hidden = false;
+      this.kejYes.focus();
+    });
+    this.kejYes = el('button', { className: 'nr-btn', type: 'button', textContent: 'Ya, hapus poin' });
+    this.kejYes.addEventListener('click', onKejReset);
+    this.kejNo = el('button', { className: 'nr-btn', type: 'button', textContent: 'Batal' });
+    this.kejNo.addEventListener('click', () => {
+      this.kejConfirm.hidden = true;
+      this.kejResetBtn.focus();
+    });
+    this.kejConfirm = el('div', { hidden: true }, [
+      el('p', { className: 'nr-label', textContent: 'Semua poin dihapus dan kejuaraan mulai dari ronde 1.' }),
+      el('div', { className: 'nr-group' }, [this.kejYes, this.kejNo]),
+    ]);
+    this.kejBox = el('div', { className: 'nr-kej', hidden: mode !== 'kejuaraan' }, [
+      el('span', { className: 'nr-label', textContent: 'Jadwal: 3 lap tiap ronde, melawan 3 bot' }),
+      this.kejRounds,
+      el('p', { className: 'nr-label', textContent: `Poin untuk posisi 1 sampai 4: ${KEJ_POINTS.join(', ')}.` }),
+      this.kejSum,
+      this.kejResetBtn,
+      this.kejConfirm,
+    ]);
+
     // pilih model mobil
     this.blurb = el('p', { className: 'nr-label', textContent: MODELS[model].blurb });
     this.modelButtons = MODEL_IDS.map((id) => {
@@ -222,7 +270,7 @@ export class Ui {
     mapGroup.setAttribute('role', 'group');
     mapGroup.setAttribute('aria-labelledby', 'nr-map-label');
 
-    this.startBtn = el('button', { className: 'nr-btn nr-primary', type: 'button', textContent: 'Mulai Balapan' });
+    this.startBtn = el('button', { className: 'nr-btn nr-primary', type: 'button', textContent: mode === 'kejuaraan' ? kejStartLabel(kej) : 'Mulai Balapan' });
     this.startBtn.addEventListener('click', () => onStart(this.laps));
     this.soundBtn = el('button', { className: 'nr-btn', type: 'button' });
     this.soundBtn.addEventListener('click', onToggleSound);
@@ -277,17 +325,20 @@ export class Ui {
     const lapGroup = el('div', { className: 'nr-group' }, this.lapButtons);
     lapGroup.setAttribute('role', 'group');
     lapGroup.setAttribute('aria-labelledby', 'nr-laps-label');
+    this.mapBox = el('div', { hidden: mode === 'kejuaraan' }, [mapLabel, mapGroup, this.mapBlurb]);
+    this.lapBox = el('div', { hidden: mode === 'kejuaraan' }, [lapLabel, lapGroup]);
 
     this.menu = el('div', { className: 'nr-overlay nr-menu' }, [
       el('div', { className: 'nr-panel' }, [
         el('h1', { textContent: 'NvanRacer' }),
         this.intro,
-        el('div', { className: 'nr-row' }, [el('span', { textContent: 'Lap terbaik (map dan model ini)' }), this.bestText]),
+        this.bestRow,
         el('div', {}, [modeLabel, modeGroup]),
         this.duelBox,
-        el('div', {}, [mapLabel, mapGroup, this.mapBlurb]),
+        this.kejBox,
+        this.mapBox,
         el('div', {}, [modelLabel, modelGroup, this.blurb]),
-        el('div', {}, [lapLabel, lapGroup]),
+        this.lapBox,
         this.startBtn,
         this.soundBtn,
         this.graphicsBtn,
@@ -312,6 +363,22 @@ export class Ui {
     this.result = el('div', { className: 'nr-overlay', hidden: true }, [
       el('div', { className: 'nr-panel' }, [this.resultTitle, this.resultRows, this.retryBtn, this.replayBtn, this.menuBtn]),
     ]);
+
+    // ---- klasemen antar ronde dan di akhir kejuaraan ----
+    this.kejTitle = el('h2');
+    this.kejText = el('p');
+    this.kejTable = el('div', { style: 'display:flex;flex-direction:column;gap:8px' });
+    this.kejNext = el('button', { className: 'nr-btn nr-primary', type: 'button' });
+    this.kejNext.addEventListener('click', onKejNext);
+    this.kejNew = el('button', { className: 'nr-btn nr-primary', type: 'button', textContent: 'Mulai kejuaraan baru' });
+    this.kejNew.addEventListener('click', onKejNew);
+    this.kejToMenu = el('button', { className: 'nr-btn', type: 'button', textContent: 'Kembali ke Menu' });
+    this.kejToMenu.addEventListener('click', onMenu);
+    this.kejPanel = el('div', { className: 'nr-overlay', hidden: true }, [
+      el('div', { className: 'nr-panel' }, [this.kejTitle, this.kejText, this.kejTable, this.kejNext, this.kejNew, this.kejToMenu]),
+    ]);
+    this.kejPanel.setAttribute('role', 'dialog');
+    this.kejPanel.setAttribute('aria-label', 'Klasemen kejuaraan');
 
     // ---- bilah saat tonton ulang: kembali ke layar hasil ----
     this.replayBack = el('button', { className: 'nr-btn nr-primary', type: 'button', textContent: 'Kembali ke hasil' });
@@ -348,14 +415,56 @@ export class Ui {
     this.pause.setAttribute('role', 'dialog');
     this.pause.setAttribute('aria-label', 'Jeda');
 
-    document.body.append(this.menu, this.graphicsPanel, this.count, this.result, this.replayBar, this.pauseBtn, this.pause);
+    document.body.append(this.menu, this.graphicsPanel, this.count, this.result, this.kejPanel, this.replayBar, this.pauseBtn, this.pause);
+    this.setKej(kej);
   }
 
-  // ganti mode di menu: teks pengantar, tombol aktif, dan pilihan tingkat Duel
+  // ganti mode di menu: teks pengantar, tombol aktif, pilihan tingkat Duel, dan bagian Kejuaraan
   setMode(id) {
+    this.mode = id;
     this.intro.textContent = MODES[id].intro;
     this.modeButtons.forEach((x, i) => x.setAttribute('aria-pressed', String(MODE_IDS[i] === id)));
     this.duelBox.hidden = id !== 'duel';
+    const kej = id === 'kejuaraan';
+    this.kejBox.hidden = !kej;
+    this.mapBox.hidden = kej;
+    this.lapBox.hidden = kej;
+    this.bestRow.hidden = kej;
+    this.startBtn.textContent = kej ? kejStartLabel(this.kej) : 'Mulai Balapan';
+  }
+
+  // isi jadwal, poin pemain, dan tombol mulai di menu Kejuaraan
+  setKej(v) {
+    this.kej = v;
+    this.kejRounds.innerHTML = '';
+    v.rounds.forEach((r, i) => {
+      let status = 'belum';
+      if (r.place) status = `posisi ${r.place}, +${r.points} poin`;
+      else if (!v.done && i === v.round) status = 'berikutnya';
+      this.kejRounds.append(el('div', { className: 'nr-row' }, [el('span', { textContent: r.label }), el('span', { textContent: status })]));
+    });
+    const me = v.me;
+    this.kejSum.textContent = `Poin kamu: ${me.points} (posisi ${me.place} dari ${v.standings.length})`;
+    this.kejResetBtn.hidden = !v.started;
+    this.kejConfirm.hidden = true;
+    if (this.mode === 'kejuaraan') this.startBtn.textContent = kejStartLabel(v);
+  }
+
+  // layar klasemen: setelah ronde (ada tombol Lanjut) atau di akhir kejuaraan (ada tombol baru)
+  showKejStandings({ title, text, standings, next }) {
+    this.kejTitle.textContent = title;
+    this.kejText.textContent = text;
+    this.kejTable.innerHTML = '';
+    for (const r of standings) this.kejTable.append(standingRow(r));
+    this.kejNext.hidden = !next;
+    this.kejNext.textContent = next ? `Lanjut ke ${next}` : '';
+    this.kejNew.hidden = !!next;
+    this.kejPanel.hidden = false;
+    (next ? this.kejNext : this.kejNew).focus();
+  }
+
+  hideKejStandings() {
+    this.kejPanel.hidden = true;
   }
 
   setMuted(muted) {

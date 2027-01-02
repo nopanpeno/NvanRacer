@@ -13,6 +13,7 @@ import { readInput, clearInput } from './input.js';
 import { Sound } from './audio.js';
 import { Ui, loadLaps, loadModel, loadMap, loadMode, loadDuel } from './ui.js';
 import { DUEL_LEVELS } from './modes.js';
+import { KEJ_LAPS, KEJ_MAPS, kejMapId, kejView, loadKejuaraan, newKejuaraan, pointsFor, recordRound, saveKejuaraan } from './kejuaraan.js';
 import { GhostRecorder, RaceRecorder, RECORD_STEP, ghostPose, loadGhost } from './ghost.js';
 import { Effects } from './effects.js';
 import { TouchControls } from './touch.js';
@@ -71,6 +72,7 @@ function followSun(p) {
 // ---- map: bentuk trek dan suasana. Ganti map = buang yang lama, bangun yang baru ----
 const bots = []; // diisi di bawah
 let selectedMap = loadMap();
+let prefMap = selectedMap; // map pilihan pemain di menu. Di Kejuaraan map ikut ronde, pilihan ini tetap
 let track = null;
 let world = null;
 let skyGroup = null;
@@ -157,21 +159,24 @@ bots.push(
   scene.add(bots[i].car.mesh);
 });
 
-// ---- mode: Balapan (3 bot), Time Trial (sendirian + ghost), Duel (1 bot, tingkat dipilih) ----
+// ---- mode: Balapan (3 bot), Time Trial (sendirian + ghost), Duel (1 bot, tingkat dipilih), Kejuaraan (4 ronde) ----
 let mode = loadMode();
 let duel = loadDuel();
+let kej = loadKejuaraan(); // progres Kejuaraan (disimpan di browser)
 let activeBots = bots;
 let racers = [car, ...bots.map((b) => b.car)];
 
 // slot grid tiap mode, urut: pemain lalu bot yang ikut
+const SLOT_BALAPAN = [GRID[2], GRID[0], GRID[1], GRID[3]];
 const SLOTS = {
-  balapan: [GRID[2], GRID[0], GRID[1], GRID[3]],
+  balapan: SLOT_BALAPAN,
+  kejuaraan: SLOT_BALAPAN,
   duel: [GRID[2], GRID[3]],
   timetrial: [GRID[2]],
 };
 
 function applyMode() {
-  activeBots = mode === 'balapan' ? bots : mode === 'duel' ? [bots[0]] : [];
+  activeBots = mode === 'balapan' || mode === 'kejuaraan' ? bots : mode === 'duel' ? [bots[0]] : [];
   racers = [car, ...activeBots.map((b) => b.car)];
   for (const b of bots) {
     b.car.mesh.visible = activeBots.includes(b);
@@ -304,6 +309,7 @@ function startRace(laps) {
   resetRace();
   ui.hideMenu();
   ui.hideResult();
+  ui.hideKejStandings();
   ui.hideReplay();
   ui.hidePause();
   ui.setPauseButton(true);
@@ -318,13 +324,16 @@ function toMenu() {
   ui.hideResult();
   ui.hideReplay();
   ui.hidePause();
+  ui.hideKejStandings();
   ui.setPauseButton(false);
   sound.resume();
   ui.setCountdown(null);
   hud.setVisible(false);
   touch.setVisible(false);
+  showMap(mapForMode());
   resetRace();
   state = 'menu';
+  ui.setKej(kejView(kej));
   ui.showMenu(loadBest(selectedMap, selectedModel));
 }
 
@@ -332,6 +341,10 @@ function finishRace(now) {
   state = 'finished';
   ui.setPauseButton(false);
   touch.setVisible(false);
+  if (mode === 'kejuaraan') {
+    finishKejRound();
+    return;
+  }
   const raceBest = raceLaps.length ? Math.min(...raceLaps) : null;
   lastResult = {
     mode,
@@ -345,6 +358,68 @@ function finishRace(now) {
     newRecord: raceBest != null && (bestAtStart == null || raceBest < bestAtStart),
   };
   ui.showResult(lastResult);
+  sound.fanfare();
+}
+
+// ---- Kejuaraan: 4 ronde berurutan. Map ikut ronde, pilihan map di menu (prefMap) tidak diubah ----
+// map yang dipakai: di Kejuaraan ikut ronde, di mode lain ikut pilihan pemain
+function mapForMode() {
+  return mode === 'kejuaraan' ? kejMapId(kej) : prefMap;
+}
+
+// ganti trek ke map lain (pilihan pemain tidak ikut berubah)
+function showMap(id) {
+  if (id === selectedMap) return;
+  selectedMap = id;
+  loadWorld(id);
+  hud.setTrack(track);
+}
+
+function startKejRound() {
+  showMap(kejMapId(kej));
+  startRace(KEJ_LAPS);
+}
+
+function startKejuaraan() {
+  if (kej.round >= KEJ_MAPS.length) {
+    kej = newKejuaraan();
+    saveKejuaraan(kej);
+  }
+  startKejRound();
+}
+
+function resetKejuaraan() {
+  kej = newKejuaraan();
+  saveKejuaraan(kej);
+  ui.setKej(kejView(kej));
+}
+
+// ronde selesai: urutan finis dicatat sekali lalu disimpan, jadi ronde ini tidak dihitung ulang
+function finishKejRound() {
+  const order = race.finalOrder(progress);
+  const place = order.indexOf(0) + 1;
+  kej = recordRound(kej, order);
+  saveKejuaraan(kej);
+  const view = kejView(kej);
+  state = 'standings';
+  hud.setVisible(false);
+  ui.setKej(view);
+  if (view.done) {
+    const champ = view.champion;
+    ui.showKejStandings({
+      title: 'Kejuaraan selesai',
+      text: `${champ.id === 0 ? 'Kamu juara' : `${champ.name} juara`} kejuaraan dengan ${champ.points} poin.`,
+      standings: view.standings,
+      next: null,
+    });
+  } else {
+    ui.showKejStandings({
+      title: `Ronde ${kej.round} dari ${KEJ_MAPS.length} selesai`,
+      text: `Kamu finis posisi ${place} di ${MAPS[selectedMap].label}, dapat ${pointsFor(place)} poin.`,
+      standings: view.standings,
+      next: MAPS[view.mapId].label,
+    });
+  }
   sound.fanfare();
 }
 
@@ -390,9 +465,10 @@ function toggleSound() {
 const ui = new Ui({
   laps: totalLaps,
   model: selectedModel,
-  map: selectedMap,
+  map: prefMap,
   mode,
   duel,
+  kej: kejView(kej),
   muted: sound.muted,
   touch: touch.enabled,
   graphics,
@@ -400,9 +476,12 @@ const ui = new Ui({
     pipeline.apply(s);
     fx.setParticles(s.partikel);
   },
-  onStart: startRace,
-  onRetry: () => startRace(totalLaps),
+  onStart: (laps) => (mode === 'kejuaraan' ? startKejuaraan() : startRace(laps)),
+  onRetry: () => (mode === 'kejuaraan' ? startKejRound() : startRace(totalLaps)),
   onMenu: toMenu,
+  onKejNext: startKejRound,
+  onKejNew: startKejuaraan,
+  onKejReset: resetKejuaraan,
   onReplay: startReplay,
   onReplayExit: exitReplay,
   onPause: pauseGame,
@@ -415,6 +494,7 @@ const ui = new Ui({
   },
   onMapChange: (id) => {
     selectedMap = id;
+    prefMap = id;
     loadWorld(id);
     hud.setTrack(track);
     resetRace();
@@ -423,7 +503,9 @@ const ui = new Ui({
   onModeChange: (id) => {
     mode = id;
     applyMode();
+    showMap(mapForMode());
     resetRace();
+    ui.setBest(loadBest(selectedMap, selectedModel));
   },
   onDuelChange: (id) => {
     duel = id;
@@ -449,6 +531,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) pauseGame();
 });
 
+showMap(mapForMode()); // kalau mode terakhir Kejuaraan, menu memakai map ronde berikutnya
 resetRace();
 ui.showMenu(loadBest(selectedMap, selectedModel));
 
@@ -525,6 +608,13 @@ renderer.setAnimationLoop(() => {
   }
 
   if (state === 'paused') {
+    sound.setEngine(0, false);
+    pipeline.render();
+    return;
+  }
+
+  // klasemen antar ronde Kejuaraan: mobil diam, kamera tetap
+  if (state === 'standings') {
     sound.setEngine(0, false);
     pipeline.render();
     return;
@@ -628,7 +718,8 @@ renderer.setAnimationLoop(() => {
     race.lapOf(progress[0]),
     totalLaps,
     mode,
-    ghostData ? ghostData.time : null
+    ghostData ? ghostData.time : null,
+    mode === 'kejuaraan' ? `RONDE ${kej.round + 1}/${KEJ_MAPS.length}` : null
   );
   hud.updateMap(racers);
   pipeline.render();
