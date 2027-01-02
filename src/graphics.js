@@ -3,9 +3,9 @@
 const KEY = 'nvanracer.grafis';
 
 export const PRESETS = {
-  rendah: { label: 'Rendah', ao: false, bloom: false, reflection: false },
-  sedang: { label: 'Sedang', ao: false, bloom: true, reflection: false },
-  tinggi: { label: 'Tinggi', ao: true, bloom: true, reflection: true },
+  rendah: { label: 'Rendah', ao: false, bloom: false, reflection: false, partikel: false },
+  sedang: { label: 'Sedang', ao: false, bloom: true, reflection: false, partikel: true },
+  tinggi: { label: 'Tinggi', ao: true, bloom: true, reflection: true, partikel: true },
 };
 export const PRESET_IDS = Object.keys(PRESETS);
 
@@ -13,10 +13,13 @@ export const EFFECTS = [
   { key: 'reflection', label: 'Pantulan jalan' },
   { key: 'ao', label: 'Ambient occlusion' },
   { key: 'bloom', label: 'Cahaya (bloom)' },
+  { key: 'partikel', label: 'Partikel (asap, debu)' },
 ];
 
 function pick(s) {
-  return { ao: !!s.ao, bloom: !!s.bloom, reflection: !!s.reflection };
+  // pengaturan lama belum punya partikel: ikut cahaya (bloom), jadi Rendah tetap tanpa partikel
+  const partikel = s.partikel === undefined ? !!s.bloom : !!s.partikel;
+  return { ao: !!s.ao, bloom: !!s.bloom, reflection: !!s.reflection, partikel };
 }
 
 // HP mulai dari Sedang (tanpa pantulan dan AO), PC mulai dari Tinggi

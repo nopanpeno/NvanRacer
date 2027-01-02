@@ -27,8 +27,10 @@ export function placeOf(progresses, i) {
   return place;
 }
 
-// dorong mobil yang terlalu dekat supaya tidak saling tembus
+// dorong mobil yang terlalu dekat supaya tidak saling tembus.
+// Kembalikan daftar pasangan [a, b] yang sedang bersentuhan (dipakai untuk getaran kamera).
 export function separate(cars, minDist = 2.6) {
+  const touching = [];
   for (let a = 0; a < cars.length; a++) {
     for (let b = a + 1; b < cars.length; b++) {
       const pa = cars[a].mesh.position;
@@ -37,6 +39,7 @@ export function separate(cars, minDist = 2.6) {
       const dz = pb.z - pa.z;
       const d = Math.hypot(dx, dz);
       if (d >= minDist || d < 1e-6) continue;
+      touching.push([a, b]);
       const push = (minDist - d) / 2;
       pa.x -= (dx / d) * push;
       pa.z -= (dz / d) * push;
@@ -44,6 +47,7 @@ export function separate(cars, minDist = 2.6) {
       pb.z += (dz / d) * push;
     }
   }
+  return touching;
 }
 
 // Aturan balapan: berapa lap, siapa finis duluan, waktu total.

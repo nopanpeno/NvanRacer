@@ -38,6 +38,38 @@ export function ghostPose(ghost, t) {
   return [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, a[2] + dh * u];
 }
 
+export const RECORD_STEP = STEP;
+
+// Rekam posisi mobil pemain selama balapan, untuk Tonton ulang lap terakhir.
+// Sampel sama seperti ghost (x, z, arah), jadi bisa diputar lagi dengan ghostPose.
+// Penanda lap diambil dari timer (awal lap berubah), jadi lap yang tidak sah pun tetap tercatat.
+export class RaceRecorder {
+  constructor() {
+    this.frames = [];
+    this.marks = [];     // indeks sampel tiap kali awal lap berubah
+    this.t = 0;          // detik balapan yang sudah direkam
+    this.lapStart = null;
+  }
+
+  update(dt, car, lapStart) {
+    if (lapStart !== this.lapStart) {
+      this.lapStart = lapStart;
+      this.marks.push(this.frames.length);
+    }
+    this.t += dt;
+    while (this.frames.length * STEP <= this.t) {
+      this.frames.push([r2(car.mesh.position.x), r2(car.mesh.position.z), r2(car.heading)]);
+    }
+  }
+
+  // rekaman dari awal lap terakhir sampai finis. Kalau balapan cuma 1 lap, dari awal balapan.
+  lastLap() {
+    const m = this.marks;
+    const from = m.length >= 2 ? m[m.length - 2] : 0;
+    return { frames: this.frames.slice(from) };
+  }
+}
+
 // Dipanggil tiap frame balapan. Merekam lap yang sedang berjalan.
 // Kalau satu lap sah selesai lebih cepat dari ghost lama, ghost baru disimpan dan dikembalikan.
 export class GhostRecorder {

@@ -121,6 +121,11 @@ const CSS = `
 .nr-count{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;
   font:800 clamp(64px,18vw,160px) system-ui,sans-serif;color:#fff;text-shadow:0 4px 16px #000a}
 .nr-count[hidden]{display:none}
+.nr-replay{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:6;display:flex;gap:12px;align-items:center;
+  max-width:calc(100vw - 32px);box-sizing:border-box;padding:8px 8px 8px 16px;border-radius:12px;background:rgba(16,20,24,.72);
+  border:1px solid #2c3640;color:#fff;font:600 15px system-ui,sans-serif}
+.nr-replay[hidden]{display:none}
+.nr-replay .nr-btn{min-height:40px}
 `;
 
 function el(tag, props = {}, children = []) {
@@ -131,7 +136,7 @@ function el(tag, props = {}, children = []) {
 }
 
 export class Ui {
-  constructor({ laps, model, map, mode, duel, muted, touch, graphics, onGraphicsChange, onStart, onRetry, onMenu, onPause, onResume, onModelChange, onMapChange, onModeChange, onDuelChange, onToggleSound }) {
+  constructor({ laps, model, map, mode, duel, muted, touch, graphics, onGraphicsChange, onStart, onRetry, onMenu, onReplay, onReplayExit, onPause, onResume, onModelChange, onMapChange, onModeChange, onDuelChange, onToggleSound }) {
     document.head.append(el('style', { textContent: CSS }));
     this.laps = laps;
 
@@ -300,10 +305,20 @@ export class Ui {
     this.resultRows = el('div', { style: 'display:flex;flex-direction:column;gap:8px' });
     this.retryBtn = el('button', { className: 'nr-btn nr-primary', type: 'button', textContent: 'Main Lagi' });
     this.retryBtn.addEventListener('click', onRetry);
+    this.replayBtn = el('button', { className: 'nr-btn', type: 'button', textContent: 'Tonton ulang' });
+    this.replayBtn.addEventListener('click', onReplay);
     this.menuBtn = el('button', { className: 'nr-btn', type: 'button', textContent: 'Kembali ke Menu' });
     this.menuBtn.addEventListener('click', onMenu);
     this.result = el('div', { className: 'nr-overlay', hidden: true }, [
-      el('div', { className: 'nr-panel' }, [this.resultTitle, this.resultRows, this.retryBtn, this.menuBtn]),
+      el('div', { className: 'nr-panel' }, [this.resultTitle, this.resultRows, this.retryBtn, this.replayBtn, this.menuBtn]),
+    ]);
+
+    // ---- bilah saat tonton ulang: kembali ke layar hasil ----
+    this.replayBack = el('button', { className: 'nr-btn nr-primary', type: 'button', textContent: 'Kembali ke hasil' });
+    this.replayBack.addEventListener('click', onReplayExit);
+    this.replayBar = el('div', { className: 'nr-replay', hidden: true }, [
+      el('span', { textContent: 'Tonton ulang lap terakhir' }),
+      this.replayBack,
     ]);
 
     // ---- tombol jeda dan panel jeda ----
@@ -333,7 +348,7 @@ export class Ui {
     this.pause.setAttribute('role', 'dialog');
     this.pause.setAttribute('aria-label', 'Jeda');
 
-    document.body.append(this.menu, this.graphicsPanel, this.count, this.result, this.pauseBtn, this.pause);
+    document.body.append(this.menu, this.graphicsPanel, this.count, this.result, this.replayBar, this.pauseBtn, this.pause);
   }
 
   // ganti mode di menu: teks pengantar, tombol aktif, dan pilihan tingkat Duel
@@ -392,7 +407,7 @@ export class Ui {
 
   // dipanggil dari tombol grafis: simpan, perbarui tampilan, lalu terapkan ke render
   changeGraphics(s) {
-    this.graphics = { ao: s.ao, bloom: s.bloom, reflection: s.reflection };
+    this.graphics = { ao: s.ao, bloom: s.bloom, reflection: s.reflection, partikel: s.partikel };
     saveGraphics(this.graphics);
     this.refreshGraphics();
     this.onGraphicsChange(this.graphics);
@@ -435,5 +450,14 @@ export class Ui {
 
   hideResult() {
     this.result.hidden = true;
+  }
+
+  showReplay() {
+    this.replayBar.hidden = false;
+    this.replayBack.focus();
+  }
+
+  hideReplay() {
+    this.replayBar.hidden = true;
   }
 }

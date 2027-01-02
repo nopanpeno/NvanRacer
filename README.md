@@ -25,6 +25,8 @@ Game balap 3D di browser. Lawan 3 bot, kejar lap tercepat, dan pecahkan rekormu 
 - 2 model mobil dengan cara kendali yang beda
 - Balapan lawan 3 bot, pilih 1, 3, atau 5 lap
 - Hitung mundur, posisi balapan langsung, dan layar hasil
+- Efek visual: asap knalpot, debu pasir di Gurun, bekas ban saat belok cepat, dan getaran kamera saat tabrakan. Partikel mati di preset Rendah
+- Tonton ulang lap terakhir di layar hasil, dengan kamera di belakang mobil
 - Rekor lap tercepat, disimpan per map dan per model mobil
 - Tombol jeda saat balapan (lanjut, ulangi, atau kembali ke menu)
 - Bisa dimainkan di laptop (keyboard) dan HP (tombol sentuh)
@@ -94,7 +96,8 @@ src/
   track.js     membangun jalan, tembok, garis start, gerbang. Menjaga mobil tetap di jalan
   openings.js  memilih celah tembok otomatis dari bentuk trek
   modes.js     daftar mode dan tingkat lawan Duel
-  ghost.js     rekam dan putar ulang lap tercepat (Time Trial)
+  ghost.js     rekam dan putar ulang lap tercepat (Time Trial) dan lap terakhir (Tonton ulang)
+  effects.js   asap knalpot, debu Gurun, dan bekas ban (pool tetap)
   scenery.js   hiasan tiap map: tanah, pohon, kaktus, gedung, tribun, langit
   models.js    bentuk dan cara kendali tiap model mobil
   car.js       gerak mobil, putaran roda, kemiringan badan
