@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { gfx, makeCanvas, hex } from './util.js';
 import { RUNOFF, findOpenSections } from './openings.js';
 import { addPlanarReflection } from './reflection.js';
@@ -296,14 +297,9 @@ export class Track {
     return group;
   }
 
-  // bahu jalan di celah tembok: pita datar di luar tepi jalan
+  // bahu jalan di celah tembok: pita datar di luar tepi jalan. Semua celah digabung jadi satu mesh.
   buildShoulders() {
-    const strips = [];
-    const mat = new THREE.MeshStandardMaterial({
-      color: this.colors.shoulder ?? 0x8a8a80,
-      roughness: 1,
-      side: THREE.DoubleSide,
-    });
+    const geos = [];
     for (const s of this.sections) {
       const positions = [];
       const indices = [];
@@ -322,9 +318,15 @@ export class Track {
       geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
       geo.setIndex(indices);
       geo.computeVertexNormals();
-      strips.push(new THREE.Mesh(geo, mat));
+      geos.push(geo);
     }
-    return strips;
+    if (!geos.length) return [];
+    const mat = new THREE.MeshStandardMaterial({
+      color: this.colors.shoulder ?? 0x8a8a80,
+      roughness: 1,
+      side: THREE.DoubleSide,
+    });
+    return [new THREE.Mesh(mergeGeometries(geos), mat)];
   }
 
   // tembok: pembatas beton berprofil, dicat merah putih di kiri dan kanan.

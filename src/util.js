@@ -20,6 +20,8 @@ export function disposeTree(root) {
     thing.dispose();
   };
   root.traverse((o) => {
+    // InstancedMesh punya buffer matriks dan warna sendiri. Buffer itu hanya dibuang lewat dispose() objeknya.
+    if (o.isInstancedMesh) o.dispose();
     once(o.geometry);
     const mats = Array.isArray(o.material) ? o.material : o.material ? [o.material] : [];
     for (const m of mats) {
