@@ -91,7 +91,7 @@ function roadMaterial(theme) {
   const roughnessMap = texture(roughC);
   roughnessMap.colorSpace = THREE.NoColorSpace;
   // jalan basah yang memantulkan langit dan objek di sekitarnya (pantulan bidang, lihat reflection.js)
-  return addPlanarReflection(
+  const mat = addPlanarReflection(
     new THREE.MeshStandardMaterial({
       map: texture(c),
       bumpMap,
@@ -102,6 +102,8 @@ function roadMaterial(theme) {
     }),
     1.2
   );
+  mat.userData.road = true; // dicari saat cuaca berubah (lihat weather.js)
+  return mat;
 }
 
 function checkerTexture(cols) {

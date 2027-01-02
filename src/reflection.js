@@ -17,11 +17,14 @@ export const reflectionUniforms = {
 // Permukaan yang kasar memantulkan lebih lemah, jadi rough dikurangi dari pantulan.
 export function addPlanarReflection(material, strength) {
   material.userData.planarReflection = true;
+  material.userData.reflStrength = strength;
   material.onBeforeCompile = (shader) => {
     shader.uniforms.tReflect = reflectionUniforms.tReflect;
     shader.uniforms.textureMatrix = reflectionUniforms.textureMatrix;
     shader.uniforms.uReflOn = reflectionUniforms.uReflOn;
-    shader.uniforms.uReflStrength = { value: strength };
+    // uniform disimpan supaya kekuatan pantulan bisa diubah nanti (jalan basah saat hujan)
+    material.userData.reflU = { value: material.userData.reflStrength };
+    shader.uniforms.uReflStrength = material.userData.reflU;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nuniform mat4 textureMatrix;\nvarying vec4 vReflCoord;')
       .replace('#include <project_vertex>', '#include <project_vertex>\n  vReflCoord = textureMatrix * (modelMatrix * vec4(transformed, 1.0));');
@@ -38,6 +41,12 @@ export function addPlanarReflection(material, strength) {
   #include <opaque_fragment>`);
   };
   return material;
+}
+
+// ubah kekuatan pantulan material yang sudah dibuat (misal jalan jadi lebih mengkilap saat hujan)
+export function setReflStrength(material, v) {
+  material.userData.reflStrength = v;
+  if (material.userData.reflU) material.userData.reflU.value = v;
 }
 
 export class PlanarReflection {

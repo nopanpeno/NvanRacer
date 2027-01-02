@@ -21,6 +21,7 @@ Game balap 3D di browser. Lawan 3 bot, kejar lap tercepat, dan pecahkan rekormu 
 - Pengaturan grafis lewat tombol "Grafis" di menu: preset Rendah, Sedang, dan Tinggi, atau atur pantulan jalan, ambient occlusion, dan bloom satu per satu. Pilihan disimpan di browser. Default PC adalah Tinggi, dan default HP adalah Sedang
 - Garasi: koin didapat dari posisi finis (tidak di Time Trial). Pakai koin untuk menaikkan kecepatan maks, tenaga, dan belok mobil pemain (5 level tiap statistik), atau membuka model Rally
 - Duel punya 4 tingkat lawan: Mudah, Sedang, Sulit, dan Ekstrem
+- Cuaca: Cerah atau Hujan (dipilih di menu, berlaku untuk semua mode). Saat hujan, aspal basah dan licin (belok dan laju batas sedikit turun), jalan lebih mengkilap, langit lebih kelabu, dan ada partikel tetes hujan. Preset Rendah memakai tetes lebih sedikit
 - Sirkuit punya rumput potong bergaris, pohon pinus dan bulat, semak, bunga, kolam, dan tumpukan ban di tikungan tajam
 - Tembok punya celah di bagian lurus: bahu jalan lebar tempat mobil boleh keluar, tapi melambat
 - 2 model mobil dengan cara kendali yang beda
