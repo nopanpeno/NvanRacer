@@ -139,3 +139,10 @@ Suasana baru (misalnya salju) ditambah sebagai fungsi di `src/scenery.js`.
 - Tidak ada file model, gambar, atau audio. Semua dibuat dari kode, jadi game kecil dan cepat dimuat.
 - Rekor lap, pilihan map, model, jumlah lap, dan pengaturan suara disimpan di `localStorage` peramban. Di mode privat semuanya tetap jalan, hanya tidak tersimpan.
 - Dibuat dengan [Three.js](https://threejs.org) dan [Vite](https://vite.dev).
+
+## Tes
+
+- `npm test`: tes unit untuk logika murni (waktu lap dan rekor, celah di tembok, tone mapping, koin dan biaya garasi, cuaca). Cepat, tanpa browser
+- `npm run test:e2e`: tes di browser. Membangun game, menyalakan server preview, lalu membalap di keempat map dan mengecek pilihan cuaca tersimpan. Pakai Chrome di `CHROME_PATH` kalau diisi, kalau tidak pakai Chromium bawaan Playwright (`npx playwright install chromium`)
+
+Tes juga jalan otomatis di GitHub Actions (`.github/workflows/ci.yml`) untuk setiap pull request.
