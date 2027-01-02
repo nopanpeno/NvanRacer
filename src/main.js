@@ -880,3 +880,8 @@ renderer.setAnimationLoop(() => {
   hud.updateMap(racers);
   pipeline.render();
 });
+
+// offline: aset game disimpan lewat service worker. Hanya di build produksi (lihat public/sw.js)
+if ('serviceWorker' in navigator && import.meta.env.PROD) {
+  navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch(() => {});
+}

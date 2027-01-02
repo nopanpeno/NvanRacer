@@ -32,6 +32,7 @@ Game balap 3D di browser. Lawan 3 bot, kejar lap tercepat, dan pecahkan rekormu 
 - Rekor lap tercepat, disimpan per map dan per model mobil
 - Tombol jeda saat balapan (lanjut, ulangi, atau kembali ke menu)
 - Bisa dimainkan di laptop (keyboard) dan HP (tombol sentuh)
+- Bisa dipasang ke layar utama HP atau PC (PWA). Setelah pernah dibuka dengan internet, game bisa dibuka dan dimainkan tanpa internet
 - Suara mesin dan efek dibuat dari kode, tanpa file audio
 
 ## Cara main
