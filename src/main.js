@@ -9,7 +9,8 @@ import { LapTimer, loadBest } from './lap.js';
 import { Hud } from './hud.js';
 import { Bot } from './bot.js';
 import { Progress, Race, placeOf, separate } from './race.js';
-import { readInput, clearInput } from './input.js';
+import { readInput, clearInput, takeItem } from './input.js';
+import { Items } from './items.js';
 import { Sound } from './audio.js';
 import { Ui, loadLaps, loadModel, loadMap, loadMode, loadDuel } from './ui.js';
 import { DUEL_LEVELS } from './modes.js';
@@ -25,7 +26,9 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x87b8e8);
 scene.fog = new THREE.Fog(0x87b8e8, 60, 220);
 
-const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.1, 500);
+const CAM_FOV = 65;
+const BOOST_FOV = 72; // layar sedikit melebar saat dorongan (item)
+const camera = new THREE.PerspectiveCamera(CAM_FOV, window.innerWidth / window.innerHeight, 0.1, 500);
 
 const isTouch = navigator.maxTouchPoints > 0; // HP: pixel dan bayangan lebih kecil supaya ringan
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -90,6 +93,7 @@ function loadWorld(id) {
   const def = MAPS[id];
   const th = def.theme;
   track = new Track(def);
+  items.setTrack(track); // kotak item diletakkan ulang sesuai trek baru
   const scenery = buildScenery(def, track);
   world = new THREE.Group();
   world.add(track.group, scenery.group);
@@ -127,6 +131,8 @@ function loadWorld(id) {
   for (const bot of bots) bot.track = track;
   fx.setMap(id);
 }
+// kotak, oli, dan rudal. Dibuat sebelum loadWorld karena loadWorld meletakkan kotak di trek
+const items = new Items(scene);
 loadWorld(selectedMap);
 
 // grid start: 4 slot, 2 baris. Pemain di baris belakang, kiri.
@@ -267,6 +273,7 @@ function resetRace() {
   raceRec = new RaceRecorder();
   fx.reset();
   restoreBotVisibility();
+  items.reset(racers, mode !== 'timetrial'); // Time Trial tanpa item
   wallTouch = false;
   carTouch = new Set();
   setupGhost();
@@ -339,6 +346,13 @@ function toMenu() {
 
 function finishRace(now) {
   state = 'finished';
+  // balapan selesai: oli dan rudal berhenti, efek item di mobil dihapus, layar kembali normal
+  items.stop();
+  car.clearEffects();
+  if (camera.fov !== CAM_FOV) {
+    camera.fov = CAM_FOV;
+    camera.updateProjectionMatrix();
+  }
   ui.setPauseButton(false);
   touch.setVisible(false);
   if (mode === 'kejuaraan') {
@@ -552,8 +566,34 @@ function clearShake() {
   shake = 0;
 }
 
+// suara dan getaran item. Yang terdengar hanya yang mengenai atau dilakukan pemain
+function onItemEvent(ev) {
+  if (ev.type === 'hit' || ev.type === 'slip') {
+    if (ev.who !== 0) return;
+    if (ev.type === 'hit') {
+      addShake(0.3);
+      sound.beep(120, 0.35, 'sawtooth');
+    } else {
+      addShake(0.15);
+      sound.beep(140, 0.25);
+    }
+    return;
+  }
+  if (ev.who !== 0) return;
+  if (ev.type === 'pick') sound.beep(520, 0.1);
+  else if (ev.type === 'boost') sound.beep(700, 0.25);
+  else if (ev.type === 'oil') sound.beep(200, 0.15);
+  else if (ev.type === 'rocket') sound.beep(330, 0.3);
+}
+
 function updateCamera(dt) {
   followSun(car.mesh.position);
+  // dorongan: layar melebar sedikit, lalu kembali normal
+  const fovWant = state === 'racing' && car.boostT > 0 ? BOOST_FOV : CAM_FOV;
+  if (Math.abs(camera.fov - fovWant) > 0.05) {
+    camera.fov += (fovWant - camera.fov) * (1 - Math.exp(-6 * dt));
+    camera.updateProjectionMatrix();
+  }
   camPos.copy(camOffset).applyAxisAngle(UP, car.heading).add(car.mesh.position);
   camera.position.sub(shakeOff); // buang getaran frame sebelumnya, lalu gerak halus seperti biasa
   const k = 1 - Math.exp(-5 * dt); // gerak halus, tidak tergantung FPS
@@ -597,6 +637,7 @@ const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.05); // batasi biar tidak loncat saat tab lambat
   const now = performance.now();
+  const useItem = takeItem(); // tekan E atau ITEM, dibuang kalau tidak sedang balapan
   if (skyGroup) skyGroup.position.copy(camera.position);
 
   if (state === 'menu') {
@@ -648,6 +689,12 @@ renderer.setAnimationLoop(() => {
   if (goUntil && now > goUntil) {
     ui.setCountdown(null);
     goUntil = 0;
+  }
+
+  // pakai item pemain (hanya saat balapan). Efeknya langsung dipakai frame ini
+  if (useItem && state === 'racing') {
+    const ev = items.use(0, racers, progress);
+    if (ev) onItemEvent(ev);
   }
 
   // pemain hanya bisa gas saat balapan. Setelah finis: rem sendiri.
@@ -703,6 +750,8 @@ renderer.setAnimationLoop(() => {
     }
     racers.forEach((r, i) => progress[i].update(track.nearest(r.mesh.position.x, r.mesh.position.z)));
     race.update(dt, progress);
+    // kotak diambil, oli, rudal, dan bot yang memakai item
+    for (const ev of items.update(dt, racers, progress)) onItemEvent(ev);
     if (race.hasFinished(0)) finishRace(now);
   }
 
@@ -721,6 +770,12 @@ renderer.setAnimationLoop(() => {
     ghostData ? ghostData.time : null,
     mode === 'kejuaraan' ? `RONDE ${kej.round + 1}/${KEJ_MAPS.length}` : null
   );
+  hud.setItem({
+    id: items.slot[0] ?? null,
+    touch: touch.enabled,
+    on: items.enabled,
+    ready: items.canUse(0, progress),
+  });
   hud.updateMap(racers);
   pipeline.render();
 });

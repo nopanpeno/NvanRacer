@@ -44,7 +44,8 @@ export class Bot {
     const t0 = track.tangents[idx];
     const t1 = track.tangents[(idx + CORNER_LOOK) % n];
     const turn = Math.acos(Math.max(-1, Math.min(1, t0.x * t1.x + t0.z * t1.z)));
-    const target = this.topSpeed * Math.max(0.5, 1 - turn * 0.5);
+    // kecepatan maks sekarang: ikut dorongan dan melambat (kena rudal) dari item
+    const target = car.topNow() * Math.max(0.5, 1 - turn * 0.5);
 
     const tooFast = car.speed > target + 1;
     car.update(dt, {

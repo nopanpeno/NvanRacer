@@ -5,6 +5,12 @@ import { disposeTree } from './util.js';
 // Fisika palsu: mobil geser maju sesuai arah, belok sesuai sudut.
 const MAX_REVERSE = 12;
 
+// Efek item (aturan pakai dan lama efek ada di items.js)
+const BOOST_ACCEL = 1.6; // tenaga dikali saat dorongan
+const BOOST_TOP = 1.25;  // kecepatan maks dikali saat dorongan
+const SLOW_TOP = 0.55;   // kecepatan maks dikali saat kena rudal
+const SLIP_TIME = 1;     // detik kehilangan cengkeram di oli
+
 // bayangan lembut: gradien bulat, dibuat sekali dan dipakai semua mobil
 let shadowTexture = null;
 function getShadowTexture() {
@@ -39,6 +45,10 @@ export class Car {
     this.roll = 0;
     this.pitch = 0;
     this.slide = 0;    // perkiraan geser samping (m/s2): kecepatan x laju belok. Dipakai bekas ban.
+    this.boostT = 0;   // sisa dorongan (detik)
+    this.slowT = 0;    // sisa melambat karena rudal (detik)
+    this.slipT = 0;    // sisa kehilangan cengkeram karena oli (detik)
+    this.slipKick = 0; // putaran total (rad) selama kehilangan cengkeram
 
     this.mesh = new THREE.Group();
 
@@ -72,9 +82,45 @@ export class Car {
     this.maxSpeed = this.fixed.maxSpeed ?? this.handling.maxSpeed;
   }
 
+  // efek item: dorongan, melambat, dan kehilangan cengkeram
+  boost(sec) {
+    this.boostT = sec;
+  }
+
+  slowDown(sec) {
+    this.slowT = sec;
+  }
+
+  slip(kick) {
+    this.slipT = SLIP_TIME;
+    this.slipKick = kick;
+  }
+
+  clearEffects() {
+    this.boostT = 0;
+    this.slowT = 0;
+    this.slipT = 0;
+    this.slipKick = 0;
+  }
+
+  // kecepatan maks sekarang, sudah termasuk dorongan dan melambat
+  topNow() {
+    let top = this.maxSpeed;
+    if (this.boostT > 0) top *= BOOST_TOP;
+    if (this.slowT > 0) top *= SLOW_TOP;
+    return top;
+  }
+
   update(dt, input) {
     const h = this.handling;
     const prevSpeed = this.speed;
+    this.boostT = Math.max(0, this.boostT - dt);
+    this.slowT = Math.max(0, this.slowT - dt);
+    this.slipT = Math.max(0, this.slipT - dt);
+    const top = this.topNow();
+    // kehilangan cengkeram: belokan diabaikan dan mobil berputar pelan sampai habis
+    const steer = this.slipT > 0 ? 0 : input.steer;
+    if (this.slipT > 0) this.heading += (this.slipKick / SLIP_TIME) * dt;
 
     // gas naik pelan sampai penuh, lepas gas langsung nol
     if (input.throttle > 0) {
@@ -85,7 +131,7 @@ export class Car {
 
     // gas dan rem
     if (input.throttle > 0) {
-      this.speed += h.accel * this.gas * dt;
+      this.speed += h.accel * (this.boostT > 0 ? BOOST_ACCEL : 1) * this.gas * dt;
     } else if (input.throttle < 0) {
       // tekan mundur: rem dulu kalau masih maju
       this.speed -= (this.speed > 0 ? h.brake : h.accel) * dt;
@@ -99,7 +145,10 @@ export class Car {
       this.speed -= Math.sign(this.speed) * d;
     }
 
-    this.speed = THREE.MathUtils.clamp(this.speed, -MAX_REVERSE, this.maxSpeed);
+    if (this.slipT > 0) this.speed *= Math.exp(-1.5 * dt); // roda selip, laju turun
+    // di atas batas (habis dorongan atau kena rudal): turun pelan, tidak langsung
+    if (this.speed > top) this.speed += (top - this.speed) * Math.min(1, 3 * dt);
+    this.speed = THREE.MathUtils.clamp(this.speed, -MAX_REVERSE, top);
 
     // lampu rem nyala saat rem atau saat tekan mundur sambil masih maju
     this.setBraking(!!input.brake || (input.throttle < 0 && prevSpeed > 0.5));
@@ -107,7 +156,7 @@ export class Car {
     // belok: makin pelan, makin kecil belokan. Mundur belok terbalik.
     const speedFactor = Math.min(Math.abs(this.speed) / 8, 1);
     const dir = this.speed >= 0 ? 1 : -1;
-    const yaw = input.steer * h.turn * speedFactor * dir; // laju belok, rad/detik
+    const yaw = steer * h.turn * speedFactor * dir; // laju belok, rad/detik
     this.heading += yaw * dt;
     // fisika ini tidak punya slip sungguhan. Geser samping dihitung dari belokan cepat, untuk bekas ban saja.
     this.slide = Math.abs(this.speed * yaw);
@@ -117,7 +166,7 @@ export class Car {
     this.mesh.position.z -= Math.cos(this.heading) * this.speed * dt;
     this.mesh.rotation.y = this.heading;
 
-    this.animate(dt, input, speedFactor, dt > 0 ? (this.speed - prevSpeed) / dt : 0);
+    this.animate(dt, steer, speedFactor, dt > 0 ? (this.speed - prevSpeed) / dt : 0);
   }
 
   setBraking(on) {
@@ -127,16 +176,16 @@ export class Car {
   }
 
   // gerak tampilan saja: roda berputar dan belok, badan miring
-  animate(dt, input, speedFactor, accel) {
+  animate(dt, steer, speedFactor, accel) {
     const k = 1 - Math.exp(-10 * dt);
 
-    this.steerVis += (input.steer * 0.45 - this.steerVis) * k;
+    this.steerVis += (steer * 0.45 - this.steerVis) * k;
     for (const w of this.wheels) {
       w.spin.rotation.x -= (this.speed * dt) / w.r;
       if (w.front) w.pivot.rotation.y = this.steerVis;
     }
 
-    const rollTarget = -input.steer * speedFactor * 0.045;
+    const rollTarget = -steer * speedFactor * 0.045;
     const pitchTarget = THREE.MathUtils.clamp(accel * 0.0014, -0.045, 0.045);
     this.roll += (rollTarget - this.roll) * k;
     this.pitch += (pitchTarget - this.pitch) * k;
