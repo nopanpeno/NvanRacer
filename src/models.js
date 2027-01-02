@@ -209,6 +209,13 @@ function buildFormula(color) {
   return { group, wheels, brakeLights };
 }
 
+// Rally: sport yang lebih tinggi dan kokoh. Lebih kuat belok, tapi lebih lambat di lurusan
+function buildRally(color) {
+  const r = buildSport(color);
+  r.group.scale.set(1.03, 1.14, 1.03);
+  return r;
+}
+
 export const MODELS = {
   sport: {
     label: 'Sport',
@@ -221,6 +228,12 @@ export const MODELS = {
     blurb: 'Lebih kencang dan gesit di lurusan, tapi lebih sulit belok.',
     handling: { maxSpeed: 43, accel: 29, brake: 55, drag: 7, turn: 1.95 },
     build: buildFormula,
+  },
+  rally: {
+    label: 'Rally',
+    blurb: 'Lebih tinggi dan kuat belok, tapi lebih lambat di lurusan. Harus dibeli di garasi.',
+    handling: { maxSpeed: 38, accel: 27, brake: 50, drag: 9, turn: 2.35 },
+    build: buildRally,
   },
 };
 

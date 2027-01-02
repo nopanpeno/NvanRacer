@@ -21,6 +21,7 @@ import { TouchControls } from './touch.js';
 import { createPipeline } from './postfx.js';
 import { loadGraphics } from './graphics.js';
 import { compensateToneMapping } from './tone.js';
+import { loadProgres, saveProgres, playerStats, isOwned, buyUpgrade, unlock, resetProgres, payout } from './progres.js';
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x87b8e8);
@@ -150,8 +151,12 @@ function placeOnGrid(car, slot) {
   car.mesh.rotation.y = pose.heading;
 }
 
+// progres pemain: koin, upgrade, dan model yang sudah dibuka
+let progres = loadProgres();
 let selectedModel = loadModel();
+if (!isOwned(progres, selectedModel)) selectedModel = 'sport';
 const car = new Car({ model: selectedModel, gasRamp: 2.2 }); // gas naik pelan, tidak langsung penuh
+car.configure(selectedModel, playerStats(progres, selectedModel));
 placeOnGrid(car, GRID[2]);
 scene.add(car.mesh);
 
@@ -360,6 +365,11 @@ function finishRace(now) {
     return;
   }
   const raceBest = raceLaps.length ? Math.min(...raceLaps) : null;
+  // koin dari posisi finis. Time Trial tidak memberi koin
+  const koin = mode === 'timetrial' ? 0 : payout(race.finalPlace(0), totalLaps);
+  progres.koin += koin;
+  saveProgres(progres);
+  ui.setProgres(progres);
   lastResult = {
     mode,
     ghostTime: ghostData ? ghostData.time : null,
@@ -370,6 +380,8 @@ function finishRace(now) {
     bestRaceLap: raceBest,
     best: loadBest(selectedMap, selectedModel),
     newRecord: raceBest != null && (bestAtStart == null || raceBest < bestAtStart),
+    koin,
+    koinTotal: progres.koin,
   };
   ui.showResult(lastResult);
   sound.fanfare();
@@ -412,6 +424,10 @@ function resetKejuaraan() {
 function finishKejRound() {
   const order = race.finalOrder(progress);
   const place = order.indexOf(0) + 1;
+  // koin kejuaraan: dihitung per ronde, sama seperti balapan biasa
+  progres.koin += payout(place, KEJ_LAPS);
+  saveProgres(progres);
+  ui.setProgres(progres);
   kej = recordRound(kej, order);
   saveKejuaraan(kej);
   const view = kejView(kej);
@@ -496,13 +512,43 @@ const ui = new Ui({
   onKejNext: startKejRound,
   onKejNew: startKejuaraan,
   onKejReset: resetKejuaraan,
+  progres,
+  onGarageBuy: (model, key) => {
+    if (!buyUpgrade(progres, model, key)) return;
+    saveProgres(progres);
+    if (model === selectedModel) car.configure(model, playerStats(progres, model));
+    ui.setProgres(progres);
+  },
+  onGarageUnlock: (model) => {
+    if (!unlock(progres, model)) return;
+    saveProgres(progres);
+    ui.setProgres(progres);
+  },
+  onGarageReset: () => {
+    progres = resetProgres();
+    saveProgres(progres);
+    if (!isOwned(progres, selectedModel)) {
+      selectedModel = 'sport';
+      ui.setModelSelected(selectedModel);
+    }
+    car.configure(selectedModel, playerStats(progres, selectedModel));
+    resetRace();
+    ui.setBest(loadBest(selectedMap, selectedModel));
+    ui.setProgres(progres);
+  },
   onReplay: startReplay,
   onReplayExit: exitReplay,
   onPause: pauseGame,
   onResume: resumeGame,
   onModelChange: (id) => {
+    if (!isOwned(progres, id)) {
+      // model terkunci: kembali ke model yang dipakai, lalu buka garasi untuk membelinya
+      ui.setModelSelected(selectedModel);
+      ui.showGarage(id);
+      return;
+    }
     selectedModel = id;
-    car.setModel(id);
+    car.configure(id, playerStats(progres, id));
     resetRace();
     ui.setBest(loadBest(selectedMap, id));
   },
